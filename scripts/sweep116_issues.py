@@ -56,7 +56,7 @@ GUI_BODY = f"""**SWEEP-116 — Task 2/3/4/6 results (labels: TESTED / OBSERVED /
 - Evidence: [npp typing frame 3]({IMG}/npp_typing_frame3.png) · [npp typing frame 5]({IMG}/npp_typing_frame5.png) · [WinRAR GUI toolbar frame]({IMG}/winrar_gui_frame.png) · [NPP small frame]({IMG}/npp_frame.png)
 
 **Task 3 — PsList64 HKPD (IMPLEMENTED + TESTED → new frontier):**
-- **IMPLEMENTED** `mw32_thunk_for_host_fn_arity` + generic decode: the crash at RVA 0xa966 = `mov rdx,[rax+rcx*8]` with **RAX=0** — the index→name vector {count≥1, data=0}: the SW-1239 NULL-probe gate (`orig_cap ≥ 0x10000`) keyed on pslist's *arbitrary* main-frame leftover → this run it was < 0x10000 → rc=234 → pslist aborted the name-table load (its `jne 0x140003030` aborts on ANY nonzero rc) → empty vector → crash.
+- **IMPLEMENTED** `mw32_thunk_for_host_fn_arity` + generic decode: the crash at RVA 0xa966 = `mov rdx,[rax+rcx*8]` with **RAX=0** — the index→name vector count≥1/data=0: the SW-1239 NULL-probe gate (`orig_cap ≥ 0x10000`) keyed on pslist's *arbitrary* main-frame leftover → this run it was < 0x10000 → rc=234 → pslist aborted the name-table load (its `jne 0x140003030` aborts on ANY nonzero rc) → empty vector → crash.
 - **IMPLEMENTED** general fix (SW-1594): HKPD NULL-buffer probes now answer **rc=0 + required size unconditionally** (the Perflib two-pass channel contract), not just for huge leftovers.
 - **TESTED**: re-run ×3 — the name table now loads (361 bytes, `Counter 009` pass-1 rc=0), the 0xa966 walk **passes**, execution advances to the object phase and crashes further at **0xaa9d** (`cmp qword[rcx],"PERF"` with rcx=0 after the "238" object pass-2 whose buffer alloc path needs the next decode — SW-1595). General, not app-specific: the fix is in the HKPD query contract.
 
