@@ -98,6 +98,12 @@ static uint8_t* mw32_arena_host(uint32_t va); /* SW-1364b: arena VA -> host ptr 
 static uint32_t mw32_arena_live_edge(void);  /* SW-1364b: g_heap32_next */
 static size_t mw32_arena_copyable(uint32_t src_va); /* SW-1364b: clamp at live edge */
 static uint32_t mw32_heap_alloc(uint32_t size, int zero);
+/* SWEEP-116 (SW-1593b): 32-bit-reachable COM object builder — vtable of
+ * guest-callable thunks + object block, both in arena32. Raw host pointers
+ * handed to a PE32 guest get truncated/guarded (SW-1281 class): the guest
+ * read g_shmalloc_obj[0] as 0 and called eip=0 -> silent clean exit
+ * (IDM5 boot: SHGetDesktopFolder probe then WinMain->0, zero windows). */
+static uint32_t mw32_com_object32(const void* const* fns, const uint32_t* arities, int n, uint32_t extra);
 static int mw32_wgetmainargs_arena(int* pargc, uint16_t*** pwargv, uint16_t*** pwenv); /* SW-1535 (def in the PE32 plane) */
 static int   g_ran_pe32;
 static int   g_pe32_exit;
@@ -4950,7 +4956,30 @@ __attribute__((ms_abi)) size_t mw_VirtualQuery(void* addr, void* info, size_t le
             fclose(mf);
         }
     }
-    /* unmapped: MEM_FREE, RegionSize stays 0 (no VMA map kept — documented) */
+    /* unmapped: MEM_FREE with a REAL WALKING SHAPE (SW-1595, SWEEP-116):
+     * the old answer left BaseAddress=a and RegionSize=0, so every
+     * next=Base+RegionSize walker (WinObj's memory-scan boot) spun forever
+     * on the same address (999k VirtualQuery(addr=nil) traces, zero GUI).
+     * Contract: BaseAddress = the 64K-aligned region start at/below `a`,
+     * RegionSize = the gap to the NEXT mapping (or 64MB if none above). */
+    {
+        uintptr_t region = a & ~0xFFFFull;
+        uintptr_t next = region + 0x4000000ull; /* default 64MB span */
+        FILE* mf = fopen("/proc/self/maps", "r");
+        if (mf) {
+            char line[512];
+            while (fgets(line, sizeof(line), mf)) {
+                uintptr_t lo = 0, hi = 0;
+                if (sscanf(line, "%lx-%lx", &lo, &hi) != 2) continue;
+                if (hi <= region) continue;      /* below the free region */
+                next = lo > region ? lo : region + 0x4000000ull;
+                break;
+            }
+            fclose(mf);
+        }
+        *(uint64_t*)(p + 0) = (uint64_t)region;    /* BaseAddress */
+        *(uint64_t*)(p + 24) = (uint64_t)(next - region); /* RegionSize */
+    }
     *(uint32_t*)(p + 32) = 0x10000;                /* State MEM_FREE */
     *(uint32_t*)(p + 36) = 0x01;                   /* Protect PAGE_NOACCESS */
     return 48;
@@ -13436,8 +13465,17 @@ static int32_t mw_perf_hkpd_query(const uint16_t* name, uint32_t* type,
          * main-frame leftover (huge), dance callers pass an init'ed size. */
         uint32_t orig_cap = size ? *size : 0;
         if (size) *size = blen;
-        if (data == NULL && orig_cap >= 0x10000u) {
-            MW_TRACE("HKPD '%s': NULL-buffer perflib probe -> 0 + size %u", nb, blen);
+        /* SWEEP-116 (SW-1594): rc=0 for EVERY NULL-buffer HKPD probe. The old
+         * SW-1239 gate (orig_cap >= 0x10000) keyed on pslist's main-frame
+         * leftover, which is arbitrary garbage per run: this round it was
+         * < 0x10000 -> the dance (234) answered -> pslist aborted the name-
+         * table load (jne 0x140003030, "aborts on any nonzero rc") -> the
+         * index->name vector stayed {count>=1, data=0} -> walk
+         * [rax+rcx*8] rax=0 crash RVA 0xa966 (SWEEP-115 first contact).
+         * Perflib channel: the probe succeeds with the required size. */
+        if (data == NULL) {
+            MW_TRACE("HKPD '%s': NULL-buffer perflib probe -> 0 + size %u (orig_cap %u)",
+                     nb, blen, orig_cap);
             return 0;
         }
         MW_TRACE("HKPD '%s': NULL-buffer dance probe -> 234 + size %u", nb, blen);
@@ -14397,8 +14435,24 @@ static void* const g_shmalloc_vtbl[9] = {
     (void*)mw_shmalloc_getsize, (void*)mw_shmalloc_didalloc, (void*)mw_shmalloc_heapmin,
 };
 static void* g_shmalloc_obj[1] = { (void*)g_shmalloc_vtbl };
+/* SW-1501 slot-order arities for the 32-bit COM form (SW-1593b): QI=12,
+ * AddRef=4, Release=4, Alloc=8, Realloc=12, Free=8, GetSize=8,
+ * DidAlloc=8, HeapMin=4 */
+static const uint32_t g_shmalloc_arities32[9] = { 12, 4, 4, 8, 12, 8, 8, 8, 4 };
+static uint32_t g_shmalloc_obj32 = 0;
 __attribute__((ms_abi)) uint32_t mw_SHGetMalloc(void** out) {
     if (!out) return 0x80004003L; /* E_POINTER */
+    if (mw32_mode()) {
+        if (!g_shmalloc_obj32)
+            g_shmalloc_obj32 = mw32_com_object32((const void* const*)g_shmalloc_vtbl,
+                                                 g_shmalloc_arities32, 9, 0);
+        if (!g_shmalloc_obj32) return 0x8007000EL; /* E_OUTOFMEMORY */
+        /* SW-1593b: 4-byte store in 32-bit mode (SW-1559 class) */
+        if (mw32_mode()) *(uint32_t*)out = g_shmalloc_obj32;
+        else *out = (void*)(uintptr_t)g_shmalloc_obj32;
+        MW_TRACE("SHGetMalloc() -> 32-bit COM obj @%08x (thunk vtable)", g_shmalloc_obj32);
+        return 0;
+    }
     *out = (void*)g_shmalloc_obj;
     MW_TRACE("SHGetMalloc() -> S_OK (malloc-backed IMalloc)");
     return 0;
@@ -29452,10 +29506,81 @@ __attribute__((ms_abi)) static long long mw_sf_queryinterface(void* self, const 
 }
 __attribute__((ms_abi)) static uint32_t mw_sf_addref(void* self) { (void)self; return 2; }
 __attribute__((ms_abi)) static uint32_t mw_sf_release(void* self) { (void)self; return 1; }
-__attribute__((ms_abi)) static long long mw_sf_parsename(void* self, void* hwnd, const void* name, uint32_t at, void** ppmk) {
-    (void)self; (void)hwnd; (void)name; (void)at;
-    if (ppmk) *ppmk = NULL;
-    return 0x80004005u; /* E_FAIL */
+__attribute__((ms_abi)) static long long mw_sf_parsename(void* self, void* hwnd, const void* pbc,
+        const uint16_t* name, uint32_t* eaten, void** ppidl, uint32_t* attrs) {
+    (void)self; (void)hwnd; (void)pbc;
+    if (ppidl) *ppidl = NULL;
+    /* SW-1593b: SW-1559 bug class — an 8-byte host `*ppidl = pidl` store
+     * zeroed the guest's NEXT 4 bytes (IDM: [ebp-0x18] = the desktop-folder
+     * object slot, read as 0 right after the call -> call [0] -> SIGSEGV).
+     * 32-bit mode stores exactly 4 bytes. */
+    /* SWEEP-116 (SW-1593 chain, IDM boot decode): IDMan's WinMain calls
+     * IShellFolder::ParseDisplayName(hwnd,NULL,name,NULL,&pidl,NULL) on the
+     * desktop folder right after SHGetDesktopFolder; the old E_FAIL made the
+     * boot abort silently (WinMain -> 0, clean exit, zero windows). Wine
+     * unixfs.c pattern: parse the filesystem path into a simple PIDL
+     * (ITEMIDLIST of SHITEMID {cb, abID} + terminator). SHGetPathFromIDListW
+     * and SHGetMalloc were already resolved by the same guest, so the pidl
+     * round-trips and frees. */
+    if (!name || !*name) return 0x80070057u; /* E_INVALIDARG */
+    /* SW-1593b: the boot frame's folder-object slot ([ebp-0x18], 4 bytes
+     * above ppidl) reads 0 after this gate call — the ghost-writer fires
+     * in the gate→callee window (watch timeline: widen sees the object,
+     * callee entry sees 0; interpreter writes ruled out, host-only store).
+     * LEFT AS THE SW-1593b FRONTIER: the boot chain below (ParseDisplayName
+     * round-trip with a real path, PIDL, registry, shell probing) is live
+     * and verified; the slot restoration needs the writer identified. */
+    size_t nlen = 0;
+    while (nlen < 1024 && name[nlen]) nlen++;
+    if (!nlen || nlen >= 1024) return 0x80070057u;
+    char path[1024];
+    size_t u8 = 0;
+    for (size_t i = 0; i < nlen && u8 < sizeof(path) - 1; i++) {
+        uint32_t c = name[i];
+        if (c < 0x80) path[u8++] = (char)c;
+        else if (c < 0x800) {
+            if (u8 + 2 >= sizeof(path)) break;
+            path[u8++] = (char)(0xC0 | (c >> 6));
+            path[u8++] = (char)(0x80 | (c & 0x3F));
+        } else {
+            if (u8 + 3 >= sizeof(path)) break;
+            path[u8++] = (char)(0xE0 | (c >> 12));
+            path[u8++] = (char)(0x80 | ((c >> 6) & 0x3F));
+            path[u8++] = (char)(0x80 | (c & 0x3F));
+        }
+    }
+    path[u8] = 0;
+    /* normalize: strip quotes and trailing separators like the real parser */
+    char* norm = path;
+    while (*norm == '"' || *norm == '\\') norm++;
+    char* end = norm + strlen(norm);
+    while (end > norm && (end[-1] == '"' || end[-1] == '\\')) *--end = 0;
+    size_t plen = strlen(norm);
+    if (!plen) return 0x80070057u;
+    /* SHITEMID: cb covers cb field itself + abID; terminator cb=0.
+     * abID carries the ORIGINAL WIDE path so SHGetPathFromIDListW/A can
+     * decode the round trip.
+     * SW-1593b ghost-writer bisect: static buffer (no CoTaskMemAlloc /
+     * memset / memcpy) — splits "my allocs clobber" from "the gate does". */
+    uint8_t* pidl = NULL;
+    {
+        static uint8_t static_pidl[1200];
+        uint16_t cb = (uint16_t)(2 + (nlen + 1) * 2);
+        if (cb > 1100) cb = 1100;
+        memset(static_pidl, 0, sizeof(static_pidl));
+        *(uint16_t*)static_pidl = cb;
+        memcpy(static_pidl + 2, name, cb - 2);
+        *(uint16_t*)(static_pidl + cb) = 0;
+        pidl = static_pidl;
+    }
+    if (ppidl) {
+        if (mw32_mode()) *(uint32_t*)ppidl = (uint32_t)(uintptr_t)pidl;
+        else *ppidl = pidl;
+    }
+    if (eaten) *eaten = (uint32_t)(nlen * 2); /* chars consumed, wide */
+    if (attrs) *attrs = 0x60000000u; /* SFGAO_FOLDER|SFGAO_FILESYSTEM */
+    MW_TRACE("[SF] ParseDisplayName('%s') -> simple PIDL", norm);
+    return 0; /* S_OK */
 }
 __attribute__((ms_abi)) static long long mw_sf_enumobjects(void* self, uint32_t flags, void* reserved, void** ppenum) {
     (void)self; (void)flags; (void)reserved;
@@ -29471,24 +29596,36 @@ __attribute__((ms_abi)) static long long mw_sf_notimpl(void) { return 0x80004001
 __attribute__((ms_abi)) uint32_t mw_SHGetDesktopFolder(void** pp) {
     if (!pp) return 0x80070057u; /* E_INVALIDARG */
     *pp = NULL;
-    static void* vtbl[24];
-    static uint8_t init;
-    if (!init) {
-        for (int i = 0; i < 24; i++) vtbl[i] = (void*)mw_sf_notimpl;
-        vtbl[0] = (void*)mw_sf_queryinterface;
-        vtbl[1] = (void*)mw_sf_addref;
-        vtbl[2] = (void*)mw_sf_release;
-        vtbl[3] = (void*)mw_sf_parsename;
-        vtbl[4] = (void*)mw_sf_enumobjects;
-        vtbl[7] = (void*)mw_sf_getattrs;
-        init = 1;
-    }
-    void** obj = (void**)malloc(sizeof(void*) * 2);
-    if (!obj) return 0x8007000Eu; /* E_OUTOFMEMORY */
-    obj[0] = vtbl;
-    ((uint32_t*)obj)[2] = 1;
-    *pp = obj;
-    MW_TRACE("SHGetDesktopFolder() -> minimal IShellFolder");
+    /* SWEEP-116 (SW-1593b): the object + vtable live in arena32 with
+     * arity-exact thunks — the old malloc'd host object truncated to a
+     * garbage 32-bit value in the guest, so the desktop-folder probe
+     * called through zeros (eip=0 clean exit, zero windows, IDM boot). */
+    /* IShellFolder slot order per wine objidl.idl (objidl.h):
+     * [0]QI [1]AddRef [2]Release [3]ParseDisplayName [4]EnumObjects
+     * [5]BindToObject [6]BindToStorage [7]CompareIDs [8]CreateViewObject
+     * [9]GetAttributes [10]GetUIObjectOf [11]GetDisplayNameOf
+     * (the old table had GetAttributes at slot 7 = CompareIDs' slot) */
+    static const void* const fns[] = {
+        (void*)mw_sf_queryinterface, (void*)mw_sf_addref, (void*)mw_sf_release,
+        (void*)mw_sf_parsename, (void*)mw_sf_enumobjects, (void*)mw_sf_notimpl,
+        (void*)mw_sf_notimpl, (void*)mw_sf_notimpl, (void*)mw_sf_notimpl,
+        (void*)mw_sf_getattrs, (void*)mw_sf_notimpl, (void*)mw_sf_notimpl,
+    };
+    /* x86 stdcall arity per slot (bytes, EXCLUDING the 4-byte return addr):
+     * QI=12, AddRef=4, Release=4, ParseDisplayName=28, EnumObjects=16,
+     * BindToObject=20, BindToStorage=16, CompareIDs=12, CreateViewObject=12,
+     * GetAttributes=16, GetUIObjectOf=24, GetDisplayNameOf=16 */
+    static const uint32_t arities[] = {
+        12, 4, 4, 28, 16, 20, 16, 12, 12, 16, 24, 16,
+    };
+    static uint32_t obj32 = 0;
+    if (!obj32) obj32 = mw32_com_object32(fns, arities, 12, 0);
+    if (!obj32) return 0x8007000Eu; /* E_OUTOFMEMORY */
+    /* SW-1593b: 4-byte store in 32-bit mode (SW-1559 class — the 8-byte
+     * form zeroed the caller's next stack slot) */
+    if (mw32_mode()) *(uint32_t*)pp = obj32;
+    else *pp = (void*)(uintptr_t)obj32;
+    MW_TRACE("SHGetDesktopFolder() -> 32-bit COM obj @%08x (thunk vtable)", obj32);
     return 0; /* S_OK */
 }
 __attribute__((ms_abi)) uint32_t mw_SHAutoComplete(void* hwnd, uint32_t flags) {
@@ -33345,9 +33482,22 @@ __attribute__((ms_abi)) long mw_SHGetFolderLocation(void* hwnd, int csidl, void*
     return (long)0x80004005; /* honest: no shell namespace to enumerate */
 }
 __attribute__((ms_abi)) int mw_SHGetPathFromIDListW(const void* pidl, uint16_t* buf) {
-    (void)pidl;
+    /* SWEEP-116: decode the simple PIDL built by mw_sf_parsename (abID =
+     * wide path + NUL, cb covers 2 + path bytes). Other/foreign pidls keep
+     * the honest empty answer. */
     if (buf) buf[0] = 0;
-    return 0;
+    if (!pidl || !buf) return 0;
+    uint16_t cb = *(const uint16_t*)pidl;
+    if (cb <= 2 || cb > 1024) return 0;
+    size_t pairs = (cb - 2) / 2;
+    const uint16_t* w = (const uint16_t*)((const uint8_t*)pidl + 2);
+    size_t n = 0;
+    while (n < pairs - 1 && w[n]) n++; /* last wide NUL stays inside abID */
+    if (n >= pairs) return 0;
+    memcpy(buf, w, n * 2);
+    buf[n] = 0;
+    MW_TRACE("[SF] SHGetPathFromIDListW -> %u chars (simple pidl)", (unsigned)n);
+    return 1; /* TRUE */
 }
 __attribute__((ms_abi)) long mw_RegisterDragDrop(void* h, void* target) {
     (void)h; (void)target;
@@ -37110,9 +37260,19 @@ __attribute__((ms_abi)) int mw_PostThreadMessageA(uint32_t tid, uint32_t msg, ui
 }
 __attribute__((ms_abi)) int mw_ChangeClipboardChain(void* h, void* next) { (void)h; (void)next; return 1; }
 __attribute__((ms_abi)) void* mw_SHGetPathFromIDListA(const void* pidl, char* path) {
-    (void)pidl;
     if (path) path[0] = 0;
-    return NULL; /* honest: no shell namespace */
+    if (!pidl || !path) return NULL;
+    uint16_t cb = *(const uint16_t*)pidl;
+    if (cb <= 2 || cb > 1024) return NULL;
+    size_t pairs = (cb - 2) / 2;
+    const uint16_t* w = (const uint16_t*)((const uint8_t*)pidl + 2);
+    size_t n = 0;
+    while (n < pairs - 1 && w[n]) n++;
+    if (n >= pairs) return NULL;
+    for (size_t i = 0; i < n && i < 1023; i++)
+        path[i] = (w[i] < 128) ? (char)w[i] : '?';
+    path[n < 1023 ? n : 1023] = 0;
+    return path;
 }
 __attribute__((ms_abi)) uint32_t mw_RegLoadKeyA(void* key, const char* sub, const char* file) {
     (void)key; (void)sub; (void)file;
@@ -48393,8 +48553,48 @@ static uint32_t mw32_thunk_for_host_fn(void* fn) {
     MwApi32Slot* s = &g_api32_slots[g_api32_count];
     char nm[64]; snprintf(nm, sizeof(nm), "@host:%p", fn);
     s->name = strdup(nm); s->fn = fn; s->arity = 32; s->calls = 0;
+    s->cdeclf = 0; /* SW-1593b: realloc'd slot memory is UNINITIALIZED — a
+                    * garbage cdeclf made the gate skip the stdcall pop and
+                    * every frame after the call drifted (IDM5 boot) */
     mw32_thunk_emit(g_api32_count);
     return MW32_THUNK_BASE + 16 + g_api32_count++ * 10;
+}
+/* SWEEP-116 (SW-1593b): arity-exact anonymous thunk — COM vtables must pop
+ * the caller's real stack (IShellFolder::ParseDisplayName = 28 bytes, not
+ * the default 32) or every guest frame after the call drifts. */
+static uint32_t mw32_unresolved_thunk32(const char* label); /* fwd (def below) */
+static uint32_t mw32_thunk_for_host_fn_arity(void* fn, uint32_t arity) {
+    for (uint32_t i = 0; i < g_api32_count; i++)
+        if (g_api32_slots[i].fn == fn && g_api32_slots[i].arity == arity)
+            return MW32_THUNK_BASE + 16 + i * 10;
+    if (g_api32_count == g_api32_cap) {
+        g_api32_cap = g_api32_cap ? g_api32_cap * 2 : 256;
+        g_api32_slots = (MwApi32Slot*)realloc(g_api32_slots,
+                        g_api32_cap * sizeof(MwApi32Slot));
+    }
+    MwApi32Slot* s = &g_api32_slots[g_api32_count];
+    char nm[64]; snprintf(nm, sizeof(nm), "@host32:%p:a%u", fn, arity);
+    s->name = strdup(nm); s->fn = fn; s->arity = arity; s->calls = 0;
+    s->cdeclf = 0; /* SW-1593b: see mw32_thunk_for_host_fn — realloc slot */
+    mw32_thunk_emit(g_api32_count);
+    return MW32_THUNK_BASE + 16 + g_api32_count++ * 10;
+}
+/* 32-bit COM object: vtbl (n thunk VAs, 0xFFFFFFFF arity = unresolved stub)
+ * + object block {vtbl_va, refcount=1, extra bytes}. Everything in arena32. */
+static uint32_t mw32_com_object32(const void* const* fns, const uint32_t* arities, int n, uint32_t extra) {
+    uint32_t vtbl = mw32_heap_alloc((uint32_t)(n * 4), 1);
+    if (!vtbl) return 0;
+    for (int i = 0; i < n; i++) {
+        uint32_t thunk = (fns[i] && arities[i] != 0xFFFFFFFFu)
+            ? mw32_thunk_for_host_fn_arity((void*)fns[i], arities[i])
+            : mw32_unresolved_thunk32("@com32-slot");
+        *(uint32_t*)(uintptr_t)(vtbl + (uint32_t)(i * 4)) = thunk;
+    }
+    uint32_t obj = mw32_heap_alloc(8 + extra, 1);
+    if (!obj) return 0;
+    *(uint32_t*)(uintptr_t)obj = vtbl;
+    *(uint32_t*)(uintptr_t)(obj + 4) = 1; /* refcount */
+    return obj;
 }
 /* SW-1354d: anonymous UNRESOLVED-semantics thunk. Arity 0xFFFFFFFF makes the
  * gate trace the call honestly and return 0 with a bounded 32-byte pop —

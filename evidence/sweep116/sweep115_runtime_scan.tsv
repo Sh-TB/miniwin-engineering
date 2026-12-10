@@ -1,0 +1,17 @@
+tests/corpus/bin/t09_recon_c_smoke.exe	kernel32.dll,msvcrt.dll	-	-
+tests/corpus/bin/t08_big_cpp_stl.exe	kernel32.dll,msvcrt.dll	-	-
+tests/corpus/bin/t08_probe_exc.exe	kernel32.dll,msvcrt.dll	-	-
+tests/corpus/bin/t10_float_math.exe	kernel32.dll,msvcrt.dll	-	-
+tests/corpus/bin/t12_probe_scan.exe	kernel32.dll,msvcrt.dll	-	-
+tests/corpus/bin/t11_abi_deep.exe	kernel32.dll,msvcrt.dll	-	-
+tests/corpus/bin/t12_libc_io.exe	kernel32.dll,msvcrt.dll	-	-
+artifacts/sweep080/dl/idman642build2.exe	advapi32.dll,kernel32.dll,shell32.dll,user32.dll	-	-
+artifacts/sweep062/dl/winrar712.exe	advapi32.dll,comctl32.dll,gdi32.dll,gdiplus.dll,kernel32.dll,ole32.dll,oleaut32.dll,shell32.dll,shlwapi.dll,user32.dll	-	-
+evidence/sweep081/winrarinstd/sandbox/Program Files/WinRAR/RarExtInstaller.exe	api-ms-win-core-com-l1-1-0.dll,kernel32.dll,oleaut32.dll,shell32.dll,shlwapi.dll,user32.dll	-	-
+evidence/sweep081/winrarinstd/sandbox/Program Files/WinRAR/UnRAR.exe	advapi32.dll,kernel32.dll,ole32.dll,oleaut32.dll,powrprof.dll,shell32.dll,user32.dll	-	-
+evidence/sweep081/winrarinstd/sandbox/Program Files/WinRAR/Rar.exe	advapi32.dll,kernel32.dll,ole32.dll,oleaut32.dll,powrprof.dll,shell32.dll,user32.dll	-	-
+evidence/sweep081/winrarinstd/sandbox/Program Files/WinRAR/Uninstall.exe	advapi32.dll,gdi32.dll,kernel32.dll,ole32.dll,oleaut32.dll,shell32.dll,user32.dll	-	-
+evidence/sweep081/winrarinstd/sandbox/Program Files/WinRAR/WinRAR.exe	advapi32.dll,comctl32.dll,comdlg32.dll,dwmapi.dll,gdi32.dll,gdiplus.dll,kernel32.dll,msimg32.dll,ole32.dll,oleaut32.dll,powrprof.dll,shell32.dll,shlwapi.dll,user32.dll,uxtheme.dll	-	-
+evidence/sweep081/winrarinstd/sandbox/Program Files/WinRAR/7zxa.dll	kernel32.dll,msvcrt.dll,oleaut32.dll	-	-
+evidence/sweep081/winrarinstd/sandbox/Program Files/WinRAR/RarExt.dll	advapi32.dll,comctl32.dll,gdi32.dll,kernel32.dll,msimg32.dll,ole32.dll,oleaut32.dll,shell32.dll,shlwapi.dll,user32.dll	-	-
+evidence/sweep081/winrarinstd/sandbox/Program Files/WinRAR/RarExt32.dll	advapi32.dll,comctl32.dll,gdi32.dll,kernel32.dll,msimg32.dll,ole32.dll,oleaut32.dll,shell32.dll,user32.dll	-	-

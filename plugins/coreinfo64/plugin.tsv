@@ -1,0 +1,15 @@
+name	coreinfo64
+arch	x64
+desc	Sysinternals Coreinfo 3.53 x64 (SWEEP-116 NEW #2 - user ask: CPU-Z-like CPU/hardware info CLI; the SW-1508 SystemLogicalProcessorAndGroup consumer)
+source_url	https://live.sysinternals.com/coreinfo64.exe
+source_sha256	4be1e87e17499e1237d0a444aae8e775ca876f983862c5fe27e376cd4bce4030
+artifact	artifacts/sweep116/dl/coreinfo64.exe
+unpack	none
+exe	artifacts/sweep116/dl/coreinfo64.exe
+args
+runs	3
+timeout	75
+keys
+mouse
+known	NEW
+note	CPU feature/cache/NUMA map CLI - exercises NtQuerySystemInformation classes (0/2/221) + the console output path
