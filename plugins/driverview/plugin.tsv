@@ -1,0 +1,15 @@
+name	driverview
+arch	x86
+desc	NirSoft DriverView 1.45 x86 (SWEEP-115 NEW #2 - user ask: two new test items per round; kernel-driver list GUI)
+source_url	https://www.nirsoft.net/utils/driverview.zip
+source_sha256	fe82b8ffe23692c3059a1416c265db82e378dad4937b11c5ba86eac9fac17f85
+artifact	artifacts/sweep115/dl/driverview.zip
+unpack	zip
+exe	DriverView.exe
+args
+runs	3
+timeout	75
+keys	37,38,39,40,13
+mouse	150,150
+known	NEW
+note	x86 guest lane; icon toolbar + driver list like the usbdeview SW-1590 family

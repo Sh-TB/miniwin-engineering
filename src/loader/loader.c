@@ -28748,6 +28748,153 @@ __attribute__((ms_abi)) uint32_t mw_NtQuerySystemInformation(uint32_t cls, void*
         MW_TRACE("NtQuerySystemInformation(LogicalProcessorAndGroup) -> %u bytes", probe);
         return 0;
     }
+    /* SWEEP-115 (pslist64 first contact): SystemProcessInformation (class 5)
+     * — PsList 3.53's whole table lives on it. Old answer = INVALID class →
+     * the guest indexed a NULL array at RVA 0xa966 (mov rdx,[rax+rcx*8],
+     * RAX=0, si_addr=0x8). Real /proc fill, classic x64 layout (ReactOS
+     * winternl.h), entry header 232B + 80B per thread. Two-pass contract:
+     * NULL/short buffer -> 0xC0000004 + *retlen = needed. */
+    if (cls == 5) {
+        uint32_t total = 0;
+        /* pass 1: measure */
+        DIR* d = opendir("/proc");
+        if (!d) return NTSTATUS_INFO_LENGTH_CONFLICT_LOCAL;
+        struct dirent* e;
+        uint32_t np = 0;
+        while ((e = readdir(d)) != NULL) {
+            const char* s = e->d_name;
+            if (s[0] < '0' || s[0] > '9') continue;
+            for (const char* q = s; *q; q++) if (*q < '0' || *q > '9') { np = np; goto next_check; }
+            { /* numeric pid dir */
+                char statp[300], taskp[300];
+                snprintf(statp, sizeof(statp), "/proc/%s/stat", s);
+                snprintf(taskp, sizeof(taskp), "/proc/%s/task", s);
+                FILE* f = fopen(statp, "r");
+                if (f) { fclose(f); } else continue;
+                DIR* td = opendir(taskp);
+                uint32_t threads = td ? 1 : 0; /* at least self */
+                if (td) { uint32_t tc = 0; struct dirent* te;
+                    while ((te = readdir(td)) != NULL) {
+                        const char* u = te->d_name;
+                        if (u[0] >= '0' && u[0] <= '9') tc++;
+                    }
+                    closedir(td);
+                    if (tc) threads = tc;
+                }
+                np++;
+                /* overestimate per entry: header + threads + max name (wlen
+                 * capped 242) + alignment — pass 2 must never exceed this */
+                total += 232 + threads * 80 + 248;
+            }
+        next_check:;
+        }
+        closedir(d);
+        if (!np) { if (retlen) *retlen = 0; return 0xC0000004u; }
+        if (!buf || len < total) {
+            if (retlen) *retlen = total;
+            return NTSTATUS_INFO_LENGTH_CONFLICT_LOCAL; /* 0xC0000004 */
+        }
+        /* pass 2: fill */
+        uint8_t* out = (uint8_t*)buf;
+        uint32_t written = 0;
+        uint32_t* prev_off = NULL; /* patch chain: last entry gets offset 0 */
+        DIR* d2 = opendir("/proc");
+        if (!d2) return NTSTATUS_INFO_LENGTH_CONFLICT_LOCAL;
+        while ((e = readdir(d2)) != NULL) {
+            const char* s = e->d_name;
+            if (s[0] < '0' || s[0] > '9') continue;
+            int numeric = 1;
+            for (const char* q = s; *q; q++) if (*q < '0' || *q > '9') { numeric = 0; break; }
+            if (!numeric) continue;
+            char statp[300];
+            snprintf(statp, sizeof(statp), "/proc/%s/stat", s);
+            FILE* f = fopen(statp, "r");
+            if (!f) continue;
+            char comm[280];
+            long long stt[24] = {0};
+            int nst = 0;
+            char line[1024];
+            if (!fgets(line, sizeof(line), f)) { fclose(f); continue; }
+            fclose(f);
+            char* p = strchr(line, '(');
+            char* q = p ? strrchr(line, ')') : NULL;
+            if (!p || !q) continue;
+            { size_t cl = (size_t)(q - p - 1);
+              if (cl >= sizeof(comm)) cl = sizeof(comm) - 1;
+              memcpy(comm, p + 1, cl); comm[cl] = 0; }
+            char* rest = q + 2;
+            char* tok = rest;
+            for (nst = 0; nst < 24 && *tok; nst++) {
+                stt[nst] = strtoll(tok, &tok, 10);
+                while (*tok == ' ') tok++;
+            }
+            /* stt: [0]=state [1]=ppid [2]=pgrp [3]=session [4]=tty [5]=tpgid
+             * [6]=flags [7]=minflt [8]=cminflt [9]=majflt [10]=cmajflt
+             * [11]=utime [12]=stime [13]=cutime [14]=cstime [15]=priority
+             * [16]=nice [17]=num_threads [18]=starttime [19]=vsize
+             * [20]=rss (pages) */
+            uint32_t threads = (uint32_t)(stt[17] > 0 ? stt[17] : 1);
+            memset(out, 0, 232 + threads * 80);
+            /* header: NextEntryOffset@0 (patched below) */
+            *(uint32_t*)(out + 4) = threads;                    /* NumberOfThreads */
+            /* CreateTime/UserTime/KernelTime = 0 (deltas only) */
+            /* UNICODE_STRING ImageName@32 — buffer lives right after the
+             * thread array (inside the same entry, no gap) */
+            char comm8[64];
+            snprintf(comm8, sizeof(comm8), "%s", comm);
+            size_t wlen = strlen(comm8) * 2 + 2;
+            if (wlen > 240) wlen = 240;
+            *(uint16_t*)(out + 32) = (uint16_t)(strlen(comm8) * 2);
+            *(uint16_t*)(out + 34) = (uint16_t)(wlen);
+            *(uint64_t*)(out + 40) = (uint64_t)(uintptr_t)(out + 232 + (size_t)threads * 80);
+            uint16_t* wb = (uint16_t*)(uintptr_t)*(uint64_t*)(out + 40);
+            for (size_t ci = 0; ci * 2 + 1 < wlen && comm8[ci]; ci++)
+                wb[ci] = (uint16_t)(unsigned char)comm8[ci];
+            *(int32_t*)(out + 48) = (int32_t)(20 - stt[15]);    /* BasePriority-ish */
+            *(uint64_t*)(out + 56) = (uint64_t)atoi(s);         /* UniqueProcessId */
+            *(uint64_t*)(out + 64) = (uint64_t)stt[0];          /* InheritedFrom = ppid */
+            *(uint32_t*)(out + 72) = 0;                         /* HandleCount */
+            *(uint32_t*)(out + 76) = 0;                         /* SessionId */
+            *(uint64_t*)(out + 88) = (uint64_t)stt[19];         /* VirtualSize */
+            *(uint32_t*)(out + 104) = (uint32_t)stt[7];         /* PageFaultCount (minflt) */
+            *(uint64_t*)(out + 120) = (uint64_t)stt[20] * 4096; /* WorkingSetSize */
+            /* threads: SYSTEM_THREAD_INFORMATION 80B each at +232 */
+            {
+                char taskdir[300];
+                snprintf(taskdir, sizeof(taskdir), "/proc/%s/task", s);
+                DIR* td = opendir(taskdir);
+                uint32_t ti = 0;
+                if (td) {
+                    struct dirent* te;
+                    while ((te = readdir(td)) != NULL && ti < threads) {
+                        const char* u = te->d_name;
+                        if (u[0] < '0' || u[0] > '9') continue;
+                        uint8_t* th = out + 232 + ti * 80;
+                        *(uint64_t*)(th + 40) = (uint64_t)atoi(s);      /* ClientId.UniqueProcess */
+                        *(uint64_t*)(th + 48) = (uint64_t)atoi(u);      /* ClientId.UniqueThread */
+                        *(int32_t*)(th + 56) = (int32_t)(20 - stt[15]); /* Priority */
+                        *(int32_t*)(th + 60) = 0;                       /* BasePriority */
+                        *(uint32_t*)(th + 68) = 5;                      /* State = Waiting */
+                        ti++;
+                    }
+                    closedir(td);
+                }
+                *(uint32_t*)(out + 4) = ti ? ti : threads;
+            }
+            uint32_t entry = 232 + threads * 80 + (uint32_t)wlen;
+            entry = (entry + 7) & ~7u;
+            *(uint32_t*)(out + 0) = entry;
+            if (prev_off) *prev_off = entry; /* chain to previous entry */
+            prev_off = (uint32_t*)(uintptr_t)out; /* last entry patched to 0 below */
+            out += entry;
+            written += entry;
+        }
+        closedir(d2);
+        if (prev_off) *prev_off = 0; /* final entry: no next */
+        if (retlen) *retlen = written;
+        MW_TRACE("[NT] NtQuerySystemInformation(SystemProcessInformation) -> %u bytes, %u procs", written, np);
+        return 0;
+    }
     /* SWEEP-039 SW-1102a: SystemHandleInformation (class 64) + SystemExtended-
      * HandleInformation (class 76) — the plane procexp64 builds its whole
      * handle view on. Our old INVALID_INFO_CLASS answer steered the guest into
@@ -52041,6 +52188,15 @@ static int load_pe32(const char* filepath) {
                          * shared "#ordinal" stub -> 0 (last_eip=0 frontier). */
                         { "shell32.dll", 680, "IsUserAnAdmin" },
                         { "shlwapi.dll", 437, "IsOS" },
+                        /* SWEEP-115 (IDM line-by-line): IDM5.tmp — the 6.5MB
+                         * IDMan GUI payload — binds COMCTL32 by ordinal 17 =
+                         * InitCommonControls (wine comctl32.spec; the x64 map
+                         * already carries this as SW-1204b). The x86 lane's
+                         * private mini-map lacked it, so the IAT slot got the
+                         * shared '#ordinal' stub -> 0 and the guest bailed
+                         * before any window call (415,964 steps, rc=0,
+                         * zero windows). */
+                        { "comctl32.dll", 17, "InitCommonControls" },
                     };
                     char dlow[64]; size_t k = 0;
                     for (; dn[k] && k < sizeof(dlow) - 1; k++)

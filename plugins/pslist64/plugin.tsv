@@ -1,0 +1,15 @@
+name	pslist64
+arch	x64
+desc	Sysinternals PsList 3.53 x64 CLI process lister (SWEEP-115 NEW #1 - user ask: two new test items per round)
+source_url	https://live.sysinternals.com/pslist64.exe
+source_sha256	fb51273179e6914e683cc314ce5c73001fcc52abe5648caadbcc7d4309e73ad0
+artifact	artifacts/sweep115/dl/pslist64.exe
+unpack	none
+exe	artifacts/sweep115/dl/pslist64.exe
+args
+runs	3
+timeout	75
+keys
+mouse
+known	NEW
+note	pure CLI: exercises the REAL K32 process-enum trio (SWEEP-029) + console output; no GUI frames expected
