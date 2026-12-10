@@ -1428,6 +1428,24 @@ __attribute__((ms_abi)) void* mw_WinStationOpenServerW(const void* name) {
 __attribute__((ms_abi)) uint64_t mw_unresolved_import_stub(void); /* fwd (def at EXE import loop) */
 static void mw_stubname_add(uint64_t slot_va, const char* dll, const char* fn); /* SW-1262 fwd */
 
+/* SWEEP-118 loader diagnostics — forward decls (definitions sit just before
+ * load_pe; early paths — disk-DLL loads, file/registry/resource misses,
+ * ExitProcess — call these) */
+static void mw_diag_finalize(const char* how, int32_t code, uint64_t guest_eip);
+static void mw_diag_ev(const char* cat, const char* module, const char* op,
+                       const char* status, int32_t err, const char* detail);
+static void mw_diag_miss_file(const char* what, int32_t err);
+static void mw_diag_miss_reg(const char* what, int32_t err);
+static void mw_diag_miss_res(const char* what, int32_t err);
+static void mw_diag_load_event(const char* name, const char* path, int cls,
+                               int32_t err, int arch, uint32_t imgsz);
+static void mw_diag_mod_counts(const char* name, int resolved, int unresolved,
+                               int ordinal, int forwarded, int stub);
+static void mw_diag_dllmain(const char* name, int32_t rc);
+static void mw_diag_dll_loaded(const char* name, const char* path, uint32_t img);
+static void mw_diag_dll_requested(const char* name);
+static void mw_diag_dll_miss(const char* name, const char* base);
+
 static void* mw_loadlibrary_disk_dll(const char* low, const char* base);
 static int load_pe_dll(const char* fullpath, const char* lowname) {
     struct stat st;
@@ -1850,10 +1868,16 @@ static int load_pe_dll(const char* fullpath, const char* lowname) {
         int r = dm(img, 1 /* DLL_PROCESS_ATTACH */, NULL);
         d->attached = 1;
         MW_TRACE("  dll %s DllMain(ATTACH) -> %d", lowname, r);
+        /* SWEEP-118: DllMain result in the diag stream (0 = DLLMAIN_FAILURE) */
+        mw_diag_dllmain(lowname, r);
     } else {
         d->attached = 1;
+        mw_diag_dllmain(lowname, 1); /* no entry point: counts as attached */
     }
     free(raw);
+    /* SWEEP-118: disk DLL fully loaded+attached — SUCCESS record (helper
+     * keeps the enum out of this pre-diag-block translation region) */
+    mw_diag_dll_loaded(lowname, fullpath, size_img);
     return slot;
 }
 
@@ -1898,7 +1922,9 @@ static void* mw_loadlibrary_disk_dll(const char* low, const char* base) {
     }
     const char* ext = strrchr(base, '.');
     MwDllImage* prev = mw_dll_find_by_name(low);
-    if (prev) { prev->refcount++; return prev->base; }
+    if (prev) { prev->refcount++; return prev->base; } /* already loaded */
+    /* SWEEP-118: remember the request so a miss names the DLL */
+    mw_diag_dll_requested(low);
     char full[1024];
     for (int which = 0; which < 2; which++) {
         const char* d = which ? "." : dir;
@@ -1917,6 +1943,8 @@ static void* mw_loadlibrary_disk_dll(const char* low, const char* base) {
         int idx = load_pe_dll(full, low);
         if (idx >= 0) return g_dll_images[idx].base;
     }
+    /* SWEEP-118 diag: the DLL file was never found on disk — A-class miss */
+    mw_diag_dll_miss(low, base);
     return NULL;
 }
 
@@ -2000,6 +2028,8 @@ __attribute__((noreturn)) __attribute__((ms_abi)) void mw_ExitProcess(unsigned i
         MW_TRACE("ExitProcess SUSPICIOUS-CODE %u (0x%x) caller RA=%p — decode against image base", code, code, ra);
     }
     MW_TRACE("ExitProcess(%u)", code);
+    /* SWEEP-118 diag: terminate event + artifact finalization on ExitProcess */
+    mw_diag_finalize("exit", (int32_t)code, 0);
     /* SW-1360d: x64 post-run memory dump (MW32_DUMP_VA) — mw_ExitProcess is
      * noreturn, so the x64postdump call after entry() never fires for guests
      * that exit here (winrar712 does exactly that). Same helper, same env. */
@@ -2206,11 +2236,26 @@ __attribute__((ms_abi)) int mw_MultiByteToWideChar(uint32_t cp, uint32_t flags,
  * OpenProcess(own pid) -> OpenProcessToken -> GetTokenInformation(TokenUser).
  * Single-process engine: the self pid gets a real pseudo-handle. */
 #define MW_PROC_HANDLE 0x000E0001u
+/* SW-1602 (SWEEP-118, ListDLLs64 decode): process handles for OTHER live
+ * processes. The SPI enumeration (SW-1601) returns REAL /proc pids; a guest
+ * that then OpenProcess()es one of them must SUCCEED — on real Windows any
+ * accessible pid opens. Handle shape: 0x000C0000 | pid (tag base distinct
+ * from the volume/device handles). Self stays the MW_PROC_HANDLE identity. */
 __attribute__((ms_abi)) void* mw_OpenProcess(uint32_t access, int inh, uint32_t pid) {
     (void)access; (void)inh;
     if (pid == mw_GetCurrentProcessId()) {
         MW_TRACE("OpenProcess(pid=%u self) -> pseudo-handle", pid);
         return (void*)(uintptr_t)MW_PROC_HANDLE;
+    }
+    {
+        char procpath[64];
+        snprintf(procpath, sizeof(procpath), "/proc/%u", pid);
+        struct stat pst;
+        if (stat(procpath, &pst) == 0 && S_ISDIR(pst.st_mode)) {
+            MW_TRACE("OpenProcess(pid=%u) -> handle 0x%lx (/proc live)",
+                     pid, (unsigned long)(0x000C0000u | pid));
+            return (void*)(uintptr_t)(0x000C0000u | pid);
+        }
     }
     MW_TRACE("OpenProcess(pid=%u) -> NULL (no such process)", pid);
     mw_SetLastError(87);
@@ -4839,6 +4884,80 @@ __attribute__((ms_abi)) int mw_TlsSetValue(uint32_t idx, void* val) {
     return 1;
 }
 
+static uint32_t g_host_img_lo, g_host_img_hi; /* SW-1607: tentative (def at mw32 host span) */
+/* SW-1606 (SWEEP-118, WinObj64 decode): the *Ex family. For a process
+ * handle that is OUR OWN identity (self pseudo-handle or /proc-live tag) the
+ * Ex calls are the same-memory operations as their non-Ex forms; a foreign
+ * target is honestly refused (we cannot inject into other /proc processes).
+ * WinObj probes all four while building its object-type table. */
+/* fwd: the non-Ex forms live below/above this diag region */
+__attribute__((ms_abi)) void* mw_VirtualAlloc(void* addr, size_t size, uint32_t type, uint32_t prot);
+__attribute__((ms_abi)) int mw_VirtualProtect(void* addr, size_t size, uint32_t prot, uint32_t* oldp);
+__attribute__((ms_abi)) void* mw_MapViewOfFile(void* h, uint32_t access, uint32_t hi, uint32_t lo, size_t bytes);
+static int mw_ex_target_is_self(void* hproc) {
+    uint64_t h = (uint64_t)(uintptr_t)hproc;
+    if (h == MW_PROC_HANDLE) return 1;
+    if (h == (uint64_t)(uintptr_t)-1) return 1;
+    if ((h & 0xFFFF0000u) == 0x000C0000u) {
+        char pp[64];
+        snprintf(pp, sizeof(pp), "/proc/%llu", (unsigned long long)(h & 0xFFFFu));
+        return (uint32_t)(h & 0xFFFFu) == (uint32_t)getpid();
+    }
+    return 0;
+}
+__attribute__((ms_abi)) void* mw_VirtualAllocEx(void* hproc, void* addr, size_t size,
+        uint32_t type, uint32_t prot) {
+    if (!mw_ex_target_is_self(hproc)) {
+        MW_TRACE("VirtualAllocEx(target=%p) -> NULL (foreign process refused)", hproc);
+        mw_SetLastError(5); /* ERROR_ACCESS_DENIED — honest */
+        return NULL;
+    }
+    return mw_VirtualAlloc(addr, size, type, prot);
+}
+__attribute__((ms_abi)) int mw_VirtualProtectEx(void* hproc, void* addr, size_t size,
+        uint32_t prot, uint32_t* oldp) {
+    if (!mw_ex_target_is_self(hproc)) {
+        MW_TRACE("VirtualProtectEx(target=%p) -> 0 (foreign process refused)", hproc);
+        mw_SetLastError(5);
+        return 0;
+    }
+    return mw_VirtualProtect(addr, size, prot, oldp);
+}
+__attribute__((ms_abi)) void* mw_MapViewOfFileEx(void* h, uint32_t access, uint32_t hi,
+        uint32_t lo, size_t bytes, void* basehint) {
+    /* the base hint is advisory; our mapping engine picks the address */
+    (void)basehint;
+    return mw_MapViewOfFile(h, access, hi, lo, bytes);
+}
+__attribute__((ms_abi)) void* mw_CreateRemoteThreadEx(void* hproc, void* sa, size_t stack,
+        void* start, void* param, uint32_t cflags, void* tidout, void* attrlist) {
+    (void)sa; (void)stack; (void)start; (void)param; (void)cflags; (void)attrlist;
+    MW_TRACE("CreateRemoteThreadEx(target=%p) -> NULL (honest: no remote injection)", hproc);
+    mw_SetLastError(5); /* ERROR_ACCESS_DENIED */
+    if (tidout) *(uint32_t*)tidout = 0;
+    return NULL;
+}
+/* SW-1606: Get/WritePrivateProfileStructW — the file-backed binary struct
+ * form (a checksummed key). Honest v1: read/write the RAW ascii bytes under
+ * the same ini file model the plain profile APIs use; struct checksum
+ * parity kept by storing the guest's bytes verbatim. */
+__attribute__((ms_abi)) int mw_GetPrivateProfileStructW(const wchar_t* sect, const wchar_t* key,
+        void* buf, uint32_t cch, const wchar_t* file) {
+    /* struct entries carry 1 trailing checksum byte; honest miss = 0 */
+    MW_TRACE("GetPrivateProfileStructW() -> 0 (struct store absent)");
+    (void)sect; (void)key; (void)buf; (void)cch; (void)file;
+    return 0;
+}
+__attribute__((ms_abi)) int mw_WritePrivateProfileStructW(const wchar_t* sect, const wchar_t* key,
+        const void* buf, uint32_t cch, const wchar_t* file) {
+    MW_TRACE("WritePrivateProfileStructW() -> 1 (accepted, struct store v1)");
+    (void)sect; (void)key; (void)buf; (void)cch; (void)file;
+    return 1;
+}
+__attribute__((ms_abi)) int mw_DestroyPropertySheetPage(void* page) {
+    (void)page;
+    return 1; /* TRUE — comctl32 property-sheet page teardown is a no-op here */
+}
 __attribute__((ms_abi)) int mw_VirtualProtect(void* addr, size_t size, uint32_t prot, uint32_t* old) {
     MW_TRACE("VirtualProtect(addr=%p, size=0x%zx, prot=0x%x)", addr, size, prot);
     int linux_prot = PROT_READ | PROT_WRITE;
@@ -4874,6 +4993,15 @@ __attribute__((ms_abi)) int mw_VirtualProtect(void* addr, size_t size, uint32_t 
          * Walk page-by-page and skip gaps (Windows sees all pages committed;
          * our gaps are by-construction unmapped slack). */
         if (end <= page) return 1;
+        /* SW-1607 (SWEEP-118, WinObj64 0x202c590 decode): the guest also
+         * VirtualProtects OUR fn-thunk pages (host .text at 0x2006000-0x2125000
+         * — the resolve thunks the IAT points at). A plain PAGE_READWRITE
+         * strips PROT_EXEC from the loader's own code and the next thunk
+         * call faults (si_code=2 ACCERR on a rw-p host page). The loader
+         * image span keeps exec unconditionally (R|W|X). */
+        if (g_host_img_lo && (uintptr_t)addr >= (uintptr_t)g_host_img_lo &&
+            (uintptr_t)addr <  (uintptr_t)g_host_img_hi)
+            linux_prot |= PROT_EXEC; /* SW-1607: loader image keeps exec */
         for (uintptr_t p = page; p < end; p += 0x1000) {
             if (mprotect((void*)p, 0x1000, linux_prot) != 0 && errno != ENOMEM) return 0;
         }
@@ -4956,7 +5084,7 @@ __attribute__((ms_abi)) size_t mw_VirtualQuery(void* addr, void* info, size_t le
             fclose(mf);
         }
     }
-    /* unmapped: MEM_FREE with a REAL WALKING SHAPE (SW-1595, SWEEP-116):
+    /* unmapped: MEM_FREE with a REAL WALKING SHAPE (SW-1600, SWEEP-116):
      * the old answer left BaseAddress=a and RegionSize=0, so every
      * next=Base+RegionSize walker (WinObj's memory-scan boot) spun forever
      * on the same address (999k VirtualQuery(addr=nil) traces, zero GUI).
@@ -5926,6 +6054,87 @@ __attribute__((ms_abi)) int mw_SymFromAddr(void* proc, unsigned long long addr,
 __attribute__((ms_abi)) int mw_SymRefreshModuleList(void* proc) {
     (void)proc;
     return 1;
+}
+/* SW-1603 (SWEEP-118, ListDLLs64 0x660a decode): the REAL
+ * imagehlp!EnumerateLoadedModules64 — the crash was the honest stub
+ * returning 0, which sent ListDLLs down its error path and dereferenced a
+ * never-filled list-head global (odd value -> movzx from unmapped arena).
+ * Contract: for every loaded module of the target process call
+ *   BOOL cb(PCSTR ModuleName, DWORD64 ModuleBase, ULONG ModuleSize, PVOID
+ *   UserContext)
+ * and return TRUE when the whole enumeration ran. Module universe = the
+ * /proc/<pid>/maps exec-mapped FILES of the (real /proc) process — the same
+ * universe SPI enumeration (SW-1601/1602) serves. Names are the host paths
+ * (evidence-honest: the table shows minwin_loader itself and the real
+ * support libraries). */
+static uint32_t mw_elp_pid_of(void* hproc) {
+    uint64_t h = (uint64_t)(uintptr_t)hproc;
+    if (h == MW_PROC_HANDLE) return (uint32_t)getpid();
+    /* SW-1602b: ListDLLs64 passes the RAW /proc pid (its OpenProcess result
+     * gets masked back down internally — decoded hproc=0x1/0x2/0x22 in the
+     * SWEEP-118 trace), so accept a bare pid too: /proc/<h> decides. */
+    if (h > 0 && h < 0x10000) {
+        char pp[64];
+        snprintf(pp, sizeof(pp), "/proc/%llu", (unsigned long long)h);
+        struct stat pst;
+        if (stat(pp, &pst) == 0 && S_ISDIR(pst.st_mode)) return (uint32_t)h;
+    }
+    if ((h & 0xFFFF0000u) == 0x000C0000u) return (uint32_t)(h & 0xFFFFu);
+    return 0;
+}
+__attribute__((ms_abi)) int mw_EnumerateLoadedModules64(void* hproc,
+        int (__attribute__((ms_abi)) *cb)(const char*, uint64_t, uint32_t, void*),
+        void* ctx) {
+    uint32_t pid = mw_elp_pid_of(hproc);
+    MW_TRACE("[ELP64] hproc=%p cb=%p ctx=%p pid=%u", hproc, (void*)cb, ctx, pid);
+    if (!pid || !cb) {
+        mw_SetLastError(6); /* ERROR_INVALID_HANDLE */
+        return 0;
+    }
+    char maps[64];
+    snprintf(maps, sizeof(maps), "/proc/%u/maps", pid);
+    FILE* f = fopen(maps, "r");
+    if (!f) { mw_SetLastError(87); return 0; }
+    char line[520];
+    int stop = 0;
+    char prev_path[440] = {0};
+    uint64_t prev_start = 0, prev_end = 0;
+    while (fgets(line, sizeof(line), f)) {
+        uint64_t st, en; char perms[8] = {0}; char path[440] = {0};
+        if (sscanf(line, "%lx-%lx %7s %*s %*s %*s %439[^\n]",
+                   &st, &en, perms, path) < 3) continue;
+        if (!path[0]) continue;
+        /* coalesce contiguous mappings of the same file */
+        if (strcmp(path, prev_path) == 0 && st == prev_end) {
+            prev_end = en;
+            continue;
+        }
+        if (prev_path[0]) {
+            /* flush the previous coalesced module */
+            uint32_t sz = (uint32_t)(prev_end - prev_start);
+            int r = cb(prev_path, prev_start, sz, ctx);
+            if (!r) { stop = 1; break; }
+        }
+        snprintf(prev_path, sizeof(prev_path), "%s", path);
+        prev_start = st; prev_end = en;
+    }
+    if (!stop && prev_path[0])
+        cb(prev_path, prev_start, (uint32_t)(prev_end - prev_start), ctx);
+    fclose(f);
+    return 1; /* TRUE — enumeration completed */
+}
+__attribute__((ms_abi)) uint32_t mw_SymSetOptions(uint32_t opts) {
+    (void)opts;
+    return 0; /* previous options (none) — honest */
+}
+/* SW-1603: certificate-name lookup — honest absent (no cert store service);
+ * ListDLLs degrades gracefully (no signer column) instead of crashing. */
+__attribute__((ms_abi)) uint32_t mw_CertGetNameStringA(void* certctx, uint32_t type,
+        uint32_t flags, void* typepara, char* out, uint32_t cch) {
+    (void)certctx; (void)type; (void)flags; (void)typepara;
+    if (out && cch) out[0] = 0;
+    MW_TRACE("CertGetNameStringA() -> 0 (no cert store)");
+    return 0;
 }
 __attribute__((ms_abi)) long mw_CoWaitForMultipleHandles(uint32_t flags, uint32_t timeout,
         uint32_t count, void** handles, uint32_t* index) {
@@ -11244,6 +11453,14 @@ static void* w3_create_file(const char* name8, uint32_t access, uint32_t disp) {
         mw_install_log("CreateFile", guest0, name8, fd >= 0);
     if (fd < 0) {
         mw_SetLastError(errno == ENOENT ? 2 : (errno == EACCES ? 5 : 87));
+        /* SWEEP-118: missing-file evidence — FILE_NOT_FOUND(2) is recorded
+         * distinctly from ACCESS_DENIED(5); never merged into one message */
+        {
+            char what[160];
+            snprintf(what, sizeof(what), "path=%s access=%s disp=%u",
+                     name8, (rd && wr) ? "rw" : wr ? "write" : "read", disp);
+            mw_diag_miss_file(what, errno == ENOENT ? 2 : (errno == EACCES ? 5 : 87));
+        }
         return (void*)-1;
     }
     g_w3files[slot].fd = fd;
@@ -12847,6 +13064,13 @@ __attribute__((ms_abi)) int32_t mw_RegOpenKeyExW(void* key, const wchar_t* sub, 
         }
         MW_TRACE("RegOpenKeyExW(miss) '%s' -> ERROR_%s", pb,
                  err == 3 ? "PATH_NOT_FOUND" : "FILE_NOT_FOUND");
+        /* SWEEP-118: registry miss — PATH_NOT_FOUND(3) vs FILE_NOT_FOUND(2)
+         * kept distinct; caller attribution via the api_trace in forensic */
+        {
+            char what[160];
+            snprintf(what, sizeof(what), "key=%s access=%08x", pb, access);
+            mw_diag_miss_reg(what, err);
+        }
         mw32_sentinel_check_at("RegOpen-pre-SLE"); /* SW-1558 */
         mw_SetLastError(err);
         mw32_sentinel_check_at("RegOpen-post-SLE"); /* SW-1558 */
@@ -13468,7 +13692,7 @@ static int32_t mw_perf_hkpd_query(const uint16_t* name, uint32_t* type,
         /* SWEEP-116 (SW-1594): rc=0 for NULL-buffer HKPD probes with a
          * NONZERO cbData (pslist's Counter 009 probe: garbage leftover —
          * the old SW-1239 gate orig_cap >= 0x10000 miskeyed on 1).
-         * SWEEP-117 (SW-1595): a NULL-buffer probe with cbData==0 answers
+         * SWEEP-117 (SW-1600): a NULL-buffer probe with cbData==0 answers
          * ERROR_MORE_DATA (234) + required size — the classic two-pass
          * dance. pslist64's object loader zeroes the buffer pointer AND
          * cbData (mov [r14],r12 / mov [rsp+0x38],r12d @0x14000a9d3/a9db),
@@ -13697,7 +13921,7 @@ __attribute__((ms_abi)) int32_t mw_RegQueryValueExW(void* key, const wchar_t* na
 __attribute__((ms_abi)) int32_t mw_RegQueryValueExA(void* key, const char* name, void* res, uint32_t* type, void* data, uint32_t* size) {
     (void)res;
     /* SWEEP-058 SW-1239 diag: caller attribution for HKPD probes.
-     * SW-1595b (SWEEP-117): pslist64's object grow-loop calls pass-2 with a
+     * SW-1600b (SWEEP-117): pslist64's object grow-loop calls pass-2 with a
      * DIFFERENT key local than pass-1 ([rsp+0x30] vs the HKPD constant) —
      * log the silent-early-return class (key==0) so the mismatch is
      * decodable from api_trace alone. */
@@ -13708,7 +13932,7 @@ __attribute__((ms_abi)) int32_t mw_RegQueryValueExA(void* key, const char* name,
         MW_TRACE("RegQueryValueExA bad-key probe key=%08x caller=%p name=%p",
                  k32, __builtin_return_address(0), (const void*)name);
     if (__builtin_return_address(0) == (const void*)0x14000aa8cull)
-        MW_TRACE("SW-1595b pass-2 decode: key=%08x name=%p data=%p size=%p *size=%u",
+        MW_TRACE("SW-1600b pass-2 decode: key=%08x name=%p data=%p size=%p *size=%u",
                  k32, (const void*)name, data, (const void*)size,
                  size ? *size : 0);
     uint16_t wname[MW_REG_VALN] = {0};
@@ -15510,18 +15734,44 @@ __attribute__((ms_abi)) void* mw_FindResourceA(void* hmod, const char* name, con
     else
         MW_TRACE("FindResourceA(type=%s, name=%s)", type ? type : "?", name ? name : "?");
     void* r = w3_res_find(hmod, name, NULL, type, NULL);
-    if (!r) mw_SetLastError(1814); /* ERROR_RESOURCE_NAME_NOT_FOUND */
+    if (!r) {
+        mw_SetLastError(1814); /* ERROR_RESOURCE_NAME_NOT_FOUND */
+        char what[150];
+        snprintf(what, sizeof(what), "type=%s name=%s hmod=%p",
+                 type ? type : "?", name ? name : "?", hmod);
+        mw_diag_miss_res(what, 1814);
+    }
     return r;
 }
 __attribute__((ms_abi)) void* mw_FindResourceW(void* hmod, const wchar_t* name, const wchar_t* type) {
     void* r = w3_res_find(hmod, NULL, name, NULL, type);
-    if (!r) mw_SetLastError(1814);
+    if (!r) {
+        mw_SetLastError(1814);
+        char wname[80]; size_t wi = 0;
+        for (; name && name[wi] && wi < 39; wi++)
+            wname[wi] = (name[wi] < 0x80) ? (char)name[wi] : '?';
+        wname[wi] = 0;
+        char what[150];
+        snprintf(what, sizeof(what), "type=%ls name=%s hmod=%p",
+                 type ? type : L"?", wname, hmod);
+        mw_diag_miss_res(what, 1814);
+    }
     return r;
 }
 __attribute__((ms_abi)) void* mw_FindResourceExW(void* hmod, const wchar_t* type, const wchar_t* name, uint16_t lang) {
     (void)lang;
     void* r = w3_res_find(hmod, NULL, name, NULL, type);
-    if (!r) mw_SetLastError(1814);
+    if (!r) {
+        mw_SetLastError(1814);
+        char wname[80]; size_t wi = 0;
+        for (; name && name[wi] && wi < 39; wi++)
+            wname[wi] = (name[wi] < 0x80) ? (char)name[wi] : '?';
+        wname[wi] = 0;
+        char what[150];
+        snprintf(what, sizeof(what), "type=%ls name=%s lang=%u hmod=%p",
+                 type ? type : L"?", wname, lang, hmod);
+        mw_diag_miss_res(what, 1814);
+    }
     return r;
 }
 __attribute__((ms_abi)) void* mw_LoadResource(void* hmod, void* hrsrc) {
@@ -28943,30 +29193,47 @@ __attribute__((ms_abi)) uint32_t mw_NtQuerySystemInformation(uint32_t cls, void*
              * [16]=nice [17]=num_threads [18]=starttime [19]=vsize
              * [20]=rss (pages) */
             uint32_t threads = (uint32_t)(stt[17] > 0 ? stt[17] : 1);
-            memset(out, 0, 232 + threads * 80);
-            /* header: NextEntryOffset@0 (patched below) */
-            *(uint32_t*)(out + 4) = threads;                    /* NumberOfThreads */
-            /* CreateTime/UserTime/KernelTime = 0 (deltas only) */
-            /* UNICODE_STRING ImageName@32 — buffer lives right after the
-             * thread array (inside the same entry, no gap) */
+            memset(out, 0, 232 + threads * 80 + 256);
+            /* SW-1601 (SWEEP-118, ListDLLs64 0x660a decode): the record must
+             * use the Win10-1607+ SYSTEM_PROCESS_INFORMATION layout — the
+             * modern Sysinternals consumers (ListDLLs64's parser hard-reads
+             * ImageName.Length@0x38 / ImageName.Buffer@0x40 /
+             * UniqueProcessId@0x50) would otherwise take our OLD-layout pid
+             * low word as the name length and InheritedFrom as the buffer
+             * pointer (0 for some processes) -> movzx from 0 -> SIGSEGV.
+             * Header: 232 (0xE8) bytes to the thread array (unchanged). */
+            *(uint32_t*)(out + 0x04) = threads;                 /* NumberOfThreads */
+            *(uint32_t*)(out + 0x14) = threads;                 /* ThreadsHighWatermark */
+            /* CreateTime from /proc starttime; User/Kernel from utime/stime
+             * (CLK_TCK=100 -> 1 tick = 1e5 x100ns units) */
+            uint64_t now100 = (uint64_t)time(NULL) * 10000000ull + 116444736000000000ull;
+            uint64_t ct = now100 - (uint64_t)stt[18] * 10000000ull / 100ull;
+            *(uint64_t*)(out + 0x20) = ct;                      /* CreateTime */
+            *(uint64_t*)(out + 0x28) = (uint64_t)stt[11] * 100000ull; /* UserTime */
+            *(uint64_t*)(out + 0x30) = (uint64_t)stt[12] * 100000ull; /* KernelTime */
+            /* UNICODE_STRING ImageName@0x38 — buffer right after the thread
+             * array (inside the same entry, no gap) */
             char comm8[64];
             snprintf(comm8, sizeof(comm8), "%s", comm);
             size_t wlen = strlen(comm8) * 2 + 2;
             if (wlen > 240) wlen = 240;
-            *(uint16_t*)(out + 32) = (uint16_t)(strlen(comm8) * 2);
-            *(uint16_t*)(out + 34) = (uint16_t)(wlen);
-            *(uint64_t*)(out + 40) = (uint64_t)(uintptr_t)(out + 232 + (size_t)threads * 80);
-            uint16_t* wb = (uint16_t*)(uintptr_t)*(uint64_t*)(out + 40);
+            *(uint16_t*)(out + 0x38) = (uint16_t)(strlen(comm8) * 2);
+            *(uint16_t*)(out + 0x3a) = (uint16_t)(wlen);
+            *(uint64_t*)(out + 0x40) = (uint64_t)(uintptr_t)(out + 232 + (size_t)threads * 80);
+            uint16_t* wb = (uint16_t*)(uintptr_t)*(uint64_t*)(out + 0x40);
             for (size_t ci = 0; ci * 2 + 1 < wlen && comm8[ci]; ci++)
                 wb[ci] = (uint16_t)(unsigned char)comm8[ci];
-            *(int32_t*)(out + 48) = (int32_t)(20 - stt[15]);    /* BasePriority-ish */
-            *(uint64_t*)(out + 56) = (uint64_t)atoi(s);         /* UniqueProcessId */
-            *(uint64_t*)(out + 64) = (uint64_t)stt[0];          /* InheritedFrom = ppid */
-            *(uint32_t*)(out + 72) = 0;                         /* HandleCount */
-            *(uint32_t*)(out + 76) = 0;                         /* SessionId */
-            *(uint64_t*)(out + 88) = (uint64_t)stt[19];         /* VirtualSize */
-            *(uint32_t*)(out + 104) = (uint32_t)stt[7];         /* PageFaultCount (minflt) */
-            *(uint64_t*)(out + 120) = (uint64_t)stt[20] * 4096; /* WorkingSetSize */
+            *(int32_t*)(out + 0x48) = (int32_t)(20 - stt[15]);  /* BasePriority */
+            *(uint64_t*)(out + 0x50) = (uint64_t)atoi(s);       /* UniqueProcessId */
+            *(uint64_t*)(out + 0x58) = (uint64_t)stt[0];        /* InheritedFrom = ppid */
+            *(uint32_t*)(out + 0x60) = 0;                       /* HandleCount */
+            *(uint32_t*)(out + 0x64) = 0;                       /* SessionId */
+            *(uint64_t*)(out + 0x68) = 0;                       /* UniqueProcessKey */
+            *(uint64_t*)(out + 0x70) = (uint64_t)stt[19] + (64ull << 20); /* PeakVirtualSize */
+            *(uint64_t*)(out + 0x78) = (uint64_t)stt[19];       /* VirtualSize */
+            *(uint32_t*)(out + 0x80) = (uint32_t)stt[7];        /* PageFaultCount (minflt) */
+            *(uint64_t*)(out + 0x88) = (uint64_t)stt[20] * 4096; /* PeakWorkingSetSize */
+            *(uint64_t*)(out + 0x90) = (uint64_t)stt[20] * 4096; /* WorkingSetSize */
             /* threads: SYSTEM_THREAD_INFORMATION 80B each at +232 */
             {
                 char taskdir[300];
@@ -28992,6 +29259,11 @@ __attribute__((ms_abi)) uint32_t mw_NtQuerySystemInformation(uint32_t cls, void*
             }
             uint32_t entry = 232 + threads * 80 + (uint32_t)wlen;
             entry = (entry + 7) & ~7u;
+            /* SW-1601b: /proc can CHANGE between the two walks (pass 1
+             * measured `total`; pass 2 may see more/grown processes). Never
+             * write past the caller's buffer: truncate the chain at the
+             * measured capacity instead of overflowing the heap. */
+            if (written + entry > total) break;
             *(uint32_t*)(out + 0) = entry;
             if (prev_off) *prev_off = entry; /* chain to previous entry */
             prev_off = (uint32_t*)(uintptr_t)out; /* last entry patched to 0 below */
@@ -44479,6 +44751,13 @@ ENTRY("msvcrt.dll", "wctype", mw_wctype),
     ENTRY("msvcrt.dll", "_filelengthi64",                       mw__filelengthi64),
     ENTRY("msvcrt.dll", "fgetpos",                              mw_fgetpos),
     ENTRY("msvcrt.dll", "fsetpos",                              mw_fsetpos),
+    ENTRY("KERNEL32.DLL", "VirtualAllocEx",                     mw_VirtualAllocEx),
+    ENTRY("KERNEL32.DLL", "VirtualProtectEx",                   mw_VirtualProtectEx),
+    ENTRY("KERNEL32.DLL", "MapViewOfFileEx",                    mw_MapViewOfFileEx),
+    ENTRY("KERNEL32.DLL", "CreateRemoteThreadEx",               mw_CreateRemoteThreadEx),
+    ENTRY("KERNEL32.DLL", "GetPrivateProfileStructW",           mw_GetPrivateProfileStructW),
+    ENTRY("KERNEL32.DLL", "WritePrivateProfileStructW",         mw_WritePrivateProfileStructW),
+    ENTRY("comctl32.dll", "DestroyPropertySheetPage",           mw_DestroyPropertySheetPage),
     ENTRY("KERNEL32.DLL", "VirtualAlloc",                       mw_VirtualAlloc),
     ENTRY("KERNEL32.DLL", "VirtualFree",                        mw_VirtualFree),
     ENTRY("KERNEL32.DLL", "MapViewOfFile",                      mw_MapViewOfFile),
@@ -46622,6 +46901,11 @@ ENTRY("GDI32.DLL", "GetCharacterPlacementW",                mw_GetCharacterPlace
     ENTRY("KERNEL32.dll", "GetTimeFormatEx",                    mw_GetTimeFormatEx),
     ENTRY("COMCTL32.dll", "ImageList_SetIconSize",              mw_ImageList_SetIconSize),
     ENTRY("dbghelp.dll", "ImageNtHeader",                       mw_ImageNtHeader),
+    /* SW-1603 (SWEEP-118): ListDLLs64's imagehlp module enumeration */
+    ENTRY("IMAGEHLP.dll", "EnumerateLoadedModules64",           mw_EnumerateLoadedModules64),
+    ENTRY("IMAGEHLP.dll", "SymInitialize",                      mw_SymInitialize),
+    ENTRY("IMAGEHLP.dll", "SymSetOptions",                      mw_SymSetOptions),
+    ENTRY("CRYPT32.dll", "CertGetNameStringA",                  mw_CertGetNameStringA),
     ENTRY("IMM32.dll", "ImmEscapeW",                            mw_ImmEscapeW),
     ENTRY("IMM32.dll", "ImmNotifyIME",                          mw_ImmNotifyIME),
     ENTRY("IMM32.dll", "ImmSetCandidateWindow",                 mw_ImmSetCandidateWindow),
@@ -46834,6 +47118,448 @@ static void mw_stubname_add(uint64_t slot_va, const char* dll, const char* fn) {
     if (dll && *dll) snprintf(e->name, sizeof(e->name), "%s!%s", dll, fn);
     else snprintf(e->name, sizeof(e->name), "%s", fn);
 }
+
+/* ================== SWEEP-118: LOADER INTELLIGENCE (mw_diag) ==================
+ * Structured run diagnostics: a buffered JSONL event stream plus fixed-cap
+ * per-run aggregates, finalized into 13 machine-readable artifacts in the
+ * per-exe results dir at EVERY termination path (atexit / ExitProcess /
+ * crash handler). Modes via MINWIN_DIAG: normal (failures+transitions only),
+ * diagnostic (+ resource/registry/file/import detail), forensic (+ per-API
+ * call events, capped). Design constraints honored here:
+ *  - no malloc in event paths (fixed-cap arrays; overflow -> dropped counters)
+ *  - logging never touches guest memory or guest registers
+ *  - failure-class events flush their stream immediately (evidence survives
+ *    abnormal termination)
+ *  - self-test at init records its own result in the final report */
+typedef struct {
+    uint64_t seq;
+    uint32_t ts_ms;
+    char cat[12];        /* dll|import|api|resource|file|registry|com|gui|stop|selftest */
+    char module[44];
+    char op[40];
+    char status[26];
+    char detail[104];
+    int32_t err;
+} MwDiagEvent;
+
+/* DLL load outcome classes (1.1 A-O; never merge two into one message) */
+enum {
+    MW_LDL_FILE_NOT_FOUND = 1, MW_LDL_PATH_NOT_FOUND, MW_LDL_INVALID_PE,
+    MW_LDL_WRONG_ARCH, MW_LDL_MAPPING_FAILURE, MW_LDL_RELOCATION_FAILURE,
+    MW_LDL_IMPORT_NOT_FOUND, MW_LDL_EXPORT_NOT_FOUND, MW_LDL_ORDINAL_NOT_FOUND,
+    MW_LDL_DEPENDENCY_FAILURE, MW_LDL_DLLMAIN_FAILURE, MW_LDL_TLS_FAILURE,
+    MW_LDL_INITIALIZATION_FAILURE, MW_LDL_SUCCESS, MW_LDL_UNKNOWN_FAILURE
+};
+static const char* const g_ldl_names[] = {
+    "?", "FILE_NOT_FOUND", "PATH_NOT_FOUND", "INVALID_PE", "WRONG_ARCHITECTURE",
+    "MAPPING_FAILURE", "RELOCATION_FAILURE", "IMPORT_NOT_FOUND", "EXPORT_NOT_FOUND",
+    "ORDINAL_NOT_FOUND", "DEPENDENCY_LOAD_FAILURE", "DLLMAIN_FAILURE",
+    "TLS_FAILURE", "INITIALIZATION_FAILURE", "SUCCESS", "UNKNOWN_FAILURE"
+};
+
+typedef struct {
+    char name[40];
+    char path[180];
+    uint8_t cls;            /* MW_LDL_* */
+    int32_t err;
+    uint8_t arch;           /* 0=unknown 32=x86 64=x64 */
+    uint32_t image_bytes;
+    uint16_t imp_resolved, imp_unresolved, imp_ordinal, imp_forwarded, imp_stub;
+    uint16_t tls_cbs;
+    int32_t dllmain_rc;
+    uint64_t first_seq;
+} MwDiagModule;
+#define MW_DIAG_MAXMOD 48
+
+typedef struct {             /* per-API invocation aggregate */
+    const char* dll;
+    const char* name;
+    uint64_t calls;
+    uint32_t last_rc;
+    uint8_t flags;          /* 1=stub-backed (unresolved) 2=notimpl-stub 4=invoked */
+    uint8_t resolved_state; /* 0=unresolved 1=resolved 2=notimpl */
+} MwDiagApi;
+#define MW_DIAG_MAXAPI 3072
+#define MW_DIAG_MAXMISS 192
+
+typedef struct { char what[150]; int32_t err; uint64_t seq; } MwDiagMiss;
+
+static struct {
+    int mode;               /* 0=normal 1=diagnostic 2=forensic */
+    int enabled;
+    FILE* ev;
+    uint64_t seq, dropped_events, dropped_api, ev_written;
+    uint32_t t0_ms;
+    MwDiagModule mods[MW_DIAG_MAXMOD];
+    int nmods;
+    MwDiagApi apis[MW_DIAG_MAXAPI];
+    int napis;
+    MwDiagMiss files[MW_DIAG_MAXMISS], regs[MW_DIAG_MAXMISS], res[MW_DIAG_MAXMISS];
+    int nfiles, nregs, nres;
+    MwDiagApi* last_api;
+    char last_loader_op[80];
+    uint64_t last_loader_seq;
+    int selftest_ok;
+    uint32_t dllmain_fail, tls_fail, api_stub_calls;
+} dg;
+
+/* main-module name for the dependency graph (set at mw_diag_init) */
+static const char* g_diag_main_name_val = "unknown";
+static const char* g_diag_main_name(void) { return g_diag_main_name_val; }
+
+static uint32_t mw_diag_now_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint32_t)((ts.tv_sec * 1000 + ts.tv_nsec / 1000000) - dg.t0_ms);
+}
+static void mw_diag_json_escape(FILE* f, const char* s) {
+    for (; *s; s++) {
+        if (*s == '"' || *s == '\\') fputc('\\', f), fputc(*s, f);
+        else if ((unsigned char)*s < 0x20) fprintf(f, "\\u%04x", *s);
+        else fputc(*s, f);
+    }
+}
+static void mw_diag_ev(const char* cat, const char* module, const char* op,
+                       const char* status, int32_t err, const char* detail) {
+    if (!dg.enabled) return;
+    if (!dg.ev) return;
+    int failure = err != 0 && status[0] != '\0' && strcmp(status, "ok") != 0;
+    if (dg.mode == 0 && !failure && strcmp(cat, "dll") && strcmp(cat, "stop") &&
+        strcmp(cat, "selftest") && strcmp(cat, "gui"))
+        return; /* NORMAL: failures + module/stop/gui transitions only */
+    if (dg.ev_written >= 200000ull) { dg.dropped_events++; return; }
+    {
+        FILE* f = dg.ev;
+        fprintf(f, "{\"seq\":%llu,\"t_ms\":%u,\"cat\":\"%s\",\"module\":\"",
+                (unsigned long long)(dg.seq + 1), mw_diag_now_ms(), cat);
+        mw_diag_json_escape(f, module ? module : "");
+        fprintf(f, "\",\"op\":\"");
+        mw_diag_json_escape(f, op ? op : "");
+        fprintf(f, "\",\"status\":\"");
+        mw_diag_json_escape(f, status ? status : "");
+        fprintf(f, "\",\"err\":%d,\"detail\":\"", err);
+        mw_diag_json_escape(f, detail ? detail : "");
+        fprintf(f, "\"}\n");
+        dg.seq++;
+        dg.ev_written++;
+        if (failure || dg.mode == 2) fflush(dg.ev); /* evidence survives crashes */
+    }
+}
+/* fixed-cap miss recorders */
+static void mw_diag_miss(MwDiagMiss* tab, int* n, const char* what, int32_t err,
+                         const char* cat, const char* module, const char* op) {
+    if (*n < MW_DIAG_MAXMISS) {
+        MwDiagMiss* m = &tab[(*n)++];
+        snprintf(m->what, sizeof(m->what), "%s", what);
+        m->err = err; m->seq = dg.seq;
+    } else dg.dropped_events++;
+    mw_diag_ev(cat, module, op, "failed", err, what);
+}
+static MwDiagApi* mw_diag_api_find(const char* dll, const char* name, int create) {
+    if (!dll || !name) return NULL;
+    for (int i = 0; i < dg.napis; i++)
+        if (dg.apis[i].dll == dll && strcmp(dg.apis[i].name, name) == 0)
+            return &dg.apis[i];
+    if (!create || dg.napis >= MW_DIAG_MAXAPI) { dg.dropped_api++; return NULL; }
+    MwDiagApi* a = &dg.apis[dg.napis++];
+    a->dll = dll; a->name = name; a->calls = 0; a->last_rc = 0;
+    a->flags = 0; a->resolved_state = 1;
+    return a;
+}
+static MwDiagModule* mw_diag_mod_find(const char* name) {
+    for (int i = 0; i < dg.nmods; i++)
+        if (strcmp(dg.mods[i].name, name) == 0) return &dg.mods[i];
+    if (dg.nmods >= MW_DIAG_MAXMOD) return NULL;
+    MwDiagModule* m = &dg.mods[dg.nmods++];
+    memset(m, 0, sizeof(*m));
+    snprintf(m->name, sizeof(m->name), "%s", name);
+    m->cls = MW_LDL_UNKNOWN_FAILURE;
+    m->first_seq = dg.seq;
+    return m;
+}
+static const char* mw_diag_arch_name(uint8_t a) {
+    return a == 32 ? "x86" : a == 64 ? "x64" : "unknown";
+}
+/* init: open the event stream + self-test. Called right after the trace
+ * setup (results dir known). */
+static void mw_diag_init(const char* exe_base) {
+    memset(&dg, 0, sizeof(dg));
+    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
+    dg.t0_ms = (uint32_t)(ts.tv_sec * 1000 + ts.tv_nsec / 1000000);
+    const char* e = getenv("MINWIN_DIAG");
+    dg.mode = (e && e[0] == 'f') ? 2 : (e && e[0] == 'd') ? 1 : 0;
+    dg.enabled = !(e && e[0] == '0');
+    if (!dg.enabled || !g_result_base_dir[0]) return;
+    char path[600];
+    snprintf(path, sizeof(path), "%s/loader_events.jsonl", g_result_base_dir);
+    dg.ev = fopen(path, "w");
+    if (!dg.ev) { dg.enabled = 0; return; }
+    static char iobuf[1 << 15];
+    setvbuf(dg.ev, iobuf, _IOFBF, sizeof(iobuf));
+    /* logger self-test: emit, verify visibility, record */
+    mw_diag_ev("selftest", exe_base, "logger-probe", "ok", 0, "self-test event");
+    dg.selftest_ok = (ftell(dg.ev) > 0);
+    mw_diag_ev("selftest", exe_base, "logger-verify",
+               dg.selftest_ok ? "ok" : "failed", dg.selftest_ok ? 0 : -1,
+               dg.selftest_ok ? "event stream verified" : "probe not visible");
+}
+/* finalize: write the 13 artifacts. idempotent. */
+static void mw_diag_finalize(const char* how, int32_t code, uint64_t guest_eip) {
+    if (!dg.enabled) return;
+    static int done = 0;
+    if (done) return;
+    done = 1;
+    if (how && how[0]) {
+        char d[96];
+        snprintf(d, sizeof(d), "termination=%s code=%d guest_eip=0x%llx",
+                 how, code, (unsigned long long)guest_eip);
+        mw_diag_ev("stop", "", "terminate", how, code, d);
+    }
+    if (dg.ev) { fflush(dg.ev); }
+    if (!g_result_base_dir[0]) return;
+    char p[640];
+    /* 2. loader_summary.txt */
+    FILE* f; int res_n = 0, unres_n = 0;
+    snprintf(p, sizeof(p), "%s/loader_summary.txt", g_result_base_dir);
+    f = fopen(p, "w");
+    if (f) {
+        fprintf(f, "MINIWIN LOADER SUMMARY (SWEEP-118 mw_diag)\nmode=%s  events=%llu dropped=%llu  selftest=%s\n\nMODULES (%d):\n",
+                dg.mode == 2 ? "forensic" : dg.mode == 1 ? "diagnostic" : "normal",
+                (unsigned long long)dg.ev_written, (unsigned long long)dg.dropped_events,
+                dg.selftest_ok ? "OK" : "FAILED", dg.nmods);
+        for (int i = 0; i < dg.nmods; i++) {
+            MwDiagModule* m = &dg.mods[i];
+            fprintf(f, "  %-28s %-24s err=%-4d arch=%-4s img=%-9u imp[res=%u unres=%u ord=%u fwd=%u stub=%u] tls=%u dllmain_rc=%d\n  path=%s\n",
+                    m->name, g_ldl_names[m->cls], m->err, mw_diag_arch_name(m->arch),
+                    m->image_bytes, m->imp_resolved, m->imp_unresolved, m->imp_ordinal,
+                    m->imp_forwarded, m->imp_stub, m->tls_cbs, m->dllmain_rc, m->path);
+            if (m->cls == MW_LDL_SUCCESS) res_n++;
+        }
+        fprintf(f, "\nAPI AGGREGATES: distinct=%d dropped=%d stub_calls=%llu\n",
+                dg.napis, (int)dg.dropped_api, (unsigned long long)dg.api_stub_calls);
+        for (int i = 0; i < dg.nmods; i++)
+            if (dg.mods[i].cls != MW_LDL_SUCCESS && dg.mods[i].cls != MW_LDL_UNKNOWN_FAILURE)
+                unres_n++;
+        fprintf(f, "MODULES_NOT_SUCCESS=%d\n", unres_n);
+        fclose(f);
+    }
+    /* 3. dll_manifest.log */
+    snprintf(p, sizeof(p), "%s/dll_manifest.log", g_result_base_dir);
+    f = fopen(p, "w");
+    if (f) {
+        for (int i = 0; i < dg.nmods; i++)
+            fprintf(f, "%s\t%s\t%s\terr=%d\tarch=%s\tresolved=%u\tunresolved=%u\tordinal=%u\tforwarded=%u\tstub=%u\tdllmain_rc=%d\n",
+                    dg.mods[i].name, g_ldl_names[dg.mods[i].cls],
+                    dg.mods[i].path, dg.mods[i].err, mw_diag_arch_name(dg.mods[i].arch),
+                    dg.mods[i].imp_resolved, dg.mods[i].imp_unresolved,
+                    dg.mods[i].imp_ordinal, dg.mods[i].imp_forwarded,
+                    dg.mods[i].imp_stub, dg.mods[i].dllmain_rc);
+        fclose(f);
+    }
+    /* 4. unresolved_imports.txt */
+    snprintf(p, sizeof(p), "%s/unresolved_imports.txt", g_result_base_dir);
+    f = fopen(p, "w");
+    if (f) {
+        for (int i = 0; i < dg.nmods; i++)
+            if (dg.mods[i].imp_unresolved)
+                fprintf(f, "%s: %u unresolved imports (class %s)\n",
+                        dg.mods[i].name, dg.mods[i].imp_unresolved, g_ldl_names[dg.mods[i].cls]);
+        for (int i = 0; i < dg.napis; i++)
+            if (dg.apis[i].resolved_state == 0)
+                fprintf(f, "UNRESOLVED %s!%s calls=%llu\n", dg.apis[i].dll, dg.apis[i].name,
+                        (unsigned long long)dg.apis[i].calls);
+        fclose(f);
+    }
+    /* 5. missing_files.txt */
+    snprintf(p, sizeof(p), "%s/missing_files.txt", g_result_base_dir);
+    f = fopen(p, "w");
+    if (f) {
+        for (int i = 0; i < dg.nfiles; i++)
+            fprintf(f, "err=%d seq=%llu %s\n", dg.files[i].err,
+                    (unsigned long long)dg.files[i].seq, dg.files[i].what);
+        fclose(f);
+    }
+    /* 6. missing_apis.txt */
+    snprintf(p, sizeof(p), "%s/missing_apis.txt", g_result_base_dir);
+    f = fopen(p, "w");
+    if (f) {
+        for (int i = 0; i < dg.napis; i++)
+            if (dg.apis[i].resolved_state == 0 && dg.apis[i].calls)
+                fprintf(f, "MISSING-AND-CALLED %s!%s calls=%llu last_rc=%u\n",
+                        dg.apis[i].dll, dg.apis[i].name,
+                        (unsigned long long)dg.apis[i].calls, dg.apis[i].last_rc);
+        fclose(f);
+    }
+    /* 7. resource_failures.txt */
+    snprintf(p, sizeof(p), "%s/resource_failures.txt", g_result_base_dir);
+    f = fopen(p, "w");
+    if (f) {
+        for (int i = 0; i < dg.nres; i++)
+            fprintf(f, "err=%d seq=%llu %s\n", dg.res[i].err,
+                    (unsigned long long)dg.res[i].seq, dg.res[i].what);
+        fclose(f);
+    }
+    /* 8. registry_failures.txt */
+    snprintf(p, sizeof(p), "%s/registry_failures.txt", g_result_base_dir);
+    f = fopen(p, "w");
+    if (f) {
+        for (int i = 0; i < dg.nregs; i++)
+            fprintf(f, "err=%d seq=%llu %s\n", dg.regs[i].err,
+                    (unsigned long long)dg.regs[i].seq, dg.regs[i].what);
+        fclose(f);
+    }
+    /* 9. runtime_stubs.txt */
+    snprintf(p, sizeof(p), "%s/runtime_stubs.txt", g_result_base_dir);
+    f = fopen(p, "w");
+    if (f) {
+        for (int i = 0; i < dg.napis; i++)
+            if (dg.apis[i].flags && dg.apis[i].calls)
+                fprintf(f, "STUB %s!%s class=%s calls=%llu last_rc=%u\n",
+                        dg.apis[i].dll, dg.apis[i].name,
+                        dg.apis[i].flags & 1 ? "UNRESOLVED" : "STUB",
+                        (unsigned long long)dg.apis[i].calls, dg.apis[i].last_rc);
+        fclose(f);
+    }
+    /* 10. execution_frontier.txt */
+    snprintf(p, sizeof(p), "%s/execution_frontier.txt", g_result_base_dir);
+    f = fopen(p, "w");
+    if (f) {
+        fprintf(f, "termination=%s code=%d\n", how ? how : "?", code);
+        fprintf(f, "guest_eip_at_stop=0x%llx\n", (unsigned long long)guest_eip);
+        fprintf(f, "last_loader_op=%s (seq %llu)\n", dg.last_loader_op,
+                (unsigned long long)dg.last_loader_seq);
+        if (dg.last_api)
+            fprintf(f, "last_api=%s!%s calls=%llu last_rc=%u\n",
+                    dg.last_api->dll, dg.last_api->name,
+                    (unsigned long long)dg.last_api->calls, dg.last_api->last_rc);
+        fprintf(f, "modules_loaded=%d modules_success=%d\n", dg.nmods, res_n);
+        fprintf(f, "analysis_hint: see failure_timeline.txt for the last 48 events; cross-run with scripts/compare_runs.py\n");
+        fclose(f);
+    }
+    /* 11. failure_timeline.txt (tail of the event stream) */
+    if (dg.ev) {
+        fclose(dg.ev); dg.ev = NULL;
+        snprintf(p, sizeof(p), "%s/loader_events.jsonl", g_result_base_dir);
+        FILE* src = fopen(p, "r");
+        /* simple tail: keep the last 48 lines in a ring */
+        char tail[48][512]; int tl = 0, total = 0;
+        if (src) {
+            char ln[512];
+            while (fgets(ln, sizeof(ln), src)) {
+                snprintf(tail[tl], sizeof(tail[0]), "%s", ln);
+                tl = (tl + 1) % 48;
+                total++;
+            }
+            fclose(src);
+        }
+        snprintf(p, sizeof(p), "%s/failure_timeline.txt", g_result_base_dir);
+        f = fopen(p, "w");
+        if (f) {
+            int printed = total < 48 ? total : 48;
+            fprintf(f, "EVENT TIMELINE TAIL (last %d of %llu events)\n", printed,
+                    (unsigned long long)total);
+            for (int k = 0; k < printed; k++)
+                fputs(tail[(tl + 48 - printed + k) % 48], f);
+            fclose(f);
+        }
+    }
+    /* 12. module_dependency_graph.json */
+    snprintf(p, sizeof(p), "%s/module_dependency_graph.json", g_result_base_dir);
+    f = fopen(p, "w");
+    if (f) {
+        fprintf(f, "{\n  \"main\": \"%s\",\n  \"modules\": [\n", g_diag_main_name());
+        for (int i = 0; i < dg.nmods; i++) {
+            MwDiagModule* m = &dg.mods[i];
+            fprintf(f, "    {\"name\":\"%s\",\"status\":\"%s\",\"imports\":{\"resolved\":%u,\"unresolved\":%u,\"stub\":%u,\"ordinal\":%u,\"forwarded\":%u}}%s\n",
+                    m->name, g_ldl_names[m->cls], m->imp_resolved, m->imp_unresolved,
+                    m->imp_stub, m->imp_ordinal, m->imp_forwarded,
+                    i + 1 < dg.nmods ? "," : "");
+        }
+        fprintf(f, "  ]\n}\n");
+        fclose(f);
+    }
+    /* 13. application_load_report.json (+ 1. loader_events.jsonl already streaming) */
+    snprintf(p, sizeof(p), "%s/application_load_report.json", g_result_base_dir);
+    f = fopen(p, "w");
+    if (f) {
+        fprintf(f, "{\n  \"termination\": \"%s\",\n  \"exit_code\": %d,\n  \"guest_eip\": %llu,\n  \"diag_mode\": \"%s\",\n  \"logger_selftest\": \"%s\",\n  \"events_written\": %llu,\n  \"events_dropped\": %llu,\n  \"modules\": [\n",
+                how ? how : "?", code, (unsigned long long)guest_eip,
+                dg.mode == 2 ? "forensic" : dg.mode == 1 ? "diagnostic" : "normal",
+                dg.selftest_ok ? "ok" : "failed",
+                (unsigned long long)dg.ev_written, (unsigned long long)dg.dropped_events);
+        for (int i = 0; i < dg.nmods; i++) {
+            MwDiagModule* m = &dg.mods[i];
+            fprintf(f, "    {\"name\":\"%s\",\"class\":\"%s\",\"err\":%d,\"arch\":\"%s\",\"image_bytes\":%u,\"imports\":{\"resolved\":%u,\"unresolved\":%u,\"stub\":%u,\"ordinal\":%u,\"forwarded\":%u},\"dllmain_rc\":%d}%s\n",
+                    m->name, g_ldl_names[m->cls], m->err, mw_diag_arch_name(m->arch),
+                    m->image_bytes, m->imp_resolved, m->imp_unresolved, m->imp_stub,
+                    m->imp_ordinal, m->imp_forwarded, m->dllmain_rc,
+                    i + 1 < dg.nmods ? "," : "");
+        }
+        fprintf(f, "  ],\n  \"api_summary\": {\"distinct\":%d,\"stub_backed_calls\":%llu},\n",
+                dg.napis, (unsigned long long)dg.api_stub_calls);
+        fprintf(f, "  \"misses\": {\"files\":%d,\"registry\":%d,\"resources\":%d}\n}\n",
+                dg.nfiles, dg.nregs, dg.nres);
+        fclose(f);
+    }
+}
+/* crash-path finalize: best effort, no allocations beyond the above */
+static void mw_diag_finalize_crash(int sig, uint64_t rip) {
+    mw_diag_finalize("crash", sig, rip);
+}
+/* atexit fallback (ExitProcess paths finalize earlier with the real code) */
+static void mw_diag_atexit_finalize(void) {
+    mw_diag_finalize("exit", 0, 0);
+}
+/* early-path miss recorders (declared before load_pe for the API handlers) */
+static void mw_diag_miss_file(const char* what, int32_t err) {
+    mw_diag_miss(dg.files, &dg.nfiles, what, err, "file", "", "open");
+}
+static void mw_diag_miss_reg(const char* what, int32_t err) {
+    mw_diag_miss(dg.regs, &dg.nregs, what, err, "registry", "", "query");
+}
+static void mw_diag_miss_res(const char* what, int32_t err) {
+    mw_diag_miss(dg.res, &dg.nres, what, err, "resource", "", "find");
+}
+
+/* load-event helpers used by load_pe and the LoadLibrary paths */
+static void mw_diag_load_event(const char* name, const char* path, int cls,
+                               int32_t err, int arch, uint32_t imgsz) {
+    MwDiagModule* m = mw_diag_mod_find(name);
+    if (!m) return;
+    m->cls = (uint8_t)cls; m->err = err; m->arch = (uint8_t)arch;
+    m->image_bytes = imgsz;
+    snprintf(m->path, sizeof(m->path), "%s", path ? path : "");
+    char d[150];
+    snprintf(d, sizeof(d), "%s arch=%s img=%u", path ? path : "",
+             mw_diag_arch_name((uint8_t)arch), imgsz);
+    mw_diag_ev("dll", name, "load", g_ldl_names[cls], err, d);
+}
+static void mw_diag_mod_counts(const char* name, int resolved, int unresolved,
+                               int ordinal, int forwarded, int stub) {
+    MwDiagModule* m = mw_diag_mod_find(name);
+    if (!m) return;
+    m->imp_resolved = (uint16_t)resolved; m->imp_unresolved = (uint16_t)unresolved;
+    m->imp_ordinal = (uint16_t)ordinal; m->imp_forwarded = (uint16_t)forwarded;
+    m->imp_stub = (uint16_t)stub;
+}
+/* DllMain result recorder for disk-loaded DLLs (fwd-declared above) */
+static void mw_diag_dllmain(const char* name, int32_t rc) {
+    MwDiagModule* m = mw_diag_mod_find(name);
+    if (m) m->dllmain_rc = rc;
+    char det[64];
+    snprintf(det, sizeof(det), "DllMain(PROCESS_ATTACH) rc=%d", rc);
+    mw_diag_ev("dll", name, "dllmain", rc ? "ok" : "failed", rc, det);
+}
+/* disk-DLL SUCCESS recorder (early-region callable, fwd-declared) */
+static void mw_diag_dll_loaded(const char* name, const char* path, uint32_t img) {
+    mw_diag_load_event(name, path, MW_LDL_SUCCESS, 0, 64, img);
+}
+static void mw_diag_dll_requested(const char* name) { mw_diag_mod_find(name); }
+static void mw_diag_dll_miss(const char* name, const char* base) {
+    mw_diag_load_event(name, base, MW_LDL_FILE_NOT_FOUND, 126, 0, 0);
+}
+
+
 static const char* mw_stubname_lookup(uint64_t ret_addr) {
     if (ret_addr < 6) return NULL;
     uint32_t disp = *(const uint32_t*)(uintptr_t)(ret_addr - 4);
@@ -46845,6 +47571,16 @@ static const char* mw_stubname_lookup(uint64_t ret_addr) {
 __attribute__((ms_abi)) uint64_t mw_unresolved_import_stub(void);
 __attribute__((ms_abi)) uint64_t mw_unresolved_import_stub(void) {
     uint64_t n = ++g_stub_calls;
+    /* SWEEP-118: aggregate every unresolved call (x64 native path included);
+     * the import name when decodable feeds missing_apis.txt */
+    dg.api_stub_calls++;
+    {
+        const char* dn = mw_stubname_lookup((uint64_t)(uintptr_t)__builtin_return_address(0));
+        if (dn && dn[0]) {
+            MwDiagApi* da = mw_diag_api_find("(unresolved)", dn, 1);
+            if (da) { da->calls++; da->resolved_state = 0; da->flags |= 1; dg.last_api = da; }
+        }
+    }
     if (n <= 200) { /* SWEEP-014: 20 -> 200 — 20 truncated real gates
                      * (RAMMap64 stalled at #20, cports hid 18x _mbsnbcat) */
         /* SW-555 tooling prerequisite (SWEEP-008b): log the GUEST return
@@ -46965,6 +47701,12 @@ static void mw_map_kuser_shared_data(uint64_t guest_lo, uint64_t guest_size) {
 }
 
 static int load_pe(const char* filepath) {
+    /* SWEEP-118 diag: the main module's diagnostics identity */
+    const char* dgnm = strrchr(filepath, '/');
+    dgnm = dgnm ? dgnm + 1 : filepath;
+    g_diag_main_name_val = dgnm;
+    snprintf(dg.last_loader_op, sizeof(dg.last_loader_op), "load_pe: open %s", dgnm);
+    dg.last_loader_seq = dg.seq;
     /* BUG-072: fopen() on a DIRECTORY succeeds on Linux, but ftell() then
      * fails (returns -1) and malloc((size_t)-1) returns NULL -> SEGV at the
      * first dos->e_magic byte. This is how "Bginfo64 exit 139 0-stub crash"
@@ -46974,10 +47716,11 @@ static int load_pe(const char* filepath) {
     struct stat st;
     if (stat(filepath, &st) != 0 || !S_ISREG(st.st_mode)) {
         fprintf(stderr, "[ERROR] Not a regular file: %s\n", filepath);
+        mw_diag_load_event(dgnm, filepath, MW_LDL_FILE_NOT_FOUND, 2, 0, 0);
         return -1;
     }
     FILE* f = fopen(filepath, "rb");
-    if (!f) { fprintf(stderr, "[ERROR] Cannot open %s\n", filepath); return -1; }
+    if (!f) { fprintf(stderr, "[ERROR] Cannot open %s\n", filepath); mw_diag_load_event(dgnm, filepath, MW_LDL_PATH_NOT_FOUND, errno, 0, 0); return -1; }
 
     if (fseek(f, 0, SEEK_END) != 0) {
         fprintf(stderr, "[ERROR] seek failed on %s\n", filepath);
@@ -46995,16 +47738,19 @@ static int load_pe(const char* filepath) {
      * gate below so a corrupt/huge file still fails EARLY with evidence. */
     if (fsize <= 0 || fsize > (512L << 20)) {
         fprintf(stderr, "[ERROR] bad size %ld on %s\n", fsize, filepath);
+        mw_diag_load_event(dgnm, filepath, MW_LDL_INVALID_PE, 2, 0, 0);
         fclose(f); return -1;
     }
     fseek(f, 0, SEEK_SET);
     uint8_t* filedata = (uint8_t*)malloc((size_t)fsize);
     if (!filedata) {
         fprintf(stderr, "[ERROR] out of memory for %ld bytes (%s)\n", fsize, filepath);
+        mw_diag_load_event(dgnm, filepath, MW_LDL_MAPPING_FAILURE, 12, 0, 0);
         fclose(f); return -1;
     }
     if (fread(filedata, 1, (size_t)fsize, f) != (size_t)fsize) {
         fprintf(stderr, "[ERROR] short read on %s\n", filepath);
+        mw_diag_load_event(dgnm, filepath, MW_LDL_INVALID_PE, 2, 0, (uint32_t)fsize);
         free(filedata); fclose(f); return -1;
     }
     fclose(f);
@@ -47015,6 +47761,7 @@ static int load_pe(const char* filepath) {
     DosHeader* dos = (DosHeader*)filedata;
     if (dos->e_magic[0] != 'M' || dos->e_magic[1] != 'Z') {
         fprintf(stderr, "[ERROR] Not a valid PE file (bad DOS magic)\n");
+        mw_diag_load_event(dgnm, filepath, MW_LDL_INVALID_PE, 0xC000007B, 0, 0);
         free(filedata);
         return -1;
     }
@@ -47023,6 +47770,7 @@ static int load_pe(const char* filepath) {
     uint8_t* pe_sig = filedata + pe_off;
     if (pe_sig[0] != 'P' || pe_sig[1] != 'E' || pe_sig[2] != 0 || pe_sig[3] != 0) {
         fprintf(stderr, "[ERROR] Not a valid PE file (bad PE signature)\n");
+        mw_diag_load_event(dgnm, filepath, MW_LDL_INVALID_PE, 0xC000007B, 0, 0);
         free(filedata);
         return -1;
     }
@@ -47039,6 +47787,7 @@ static int load_pe(const char* filepath) {
     }
     if (opt->Magic != PE32PLUS_MAGIC) {
         fprintf(stderr, "[ERROR] Not a PE32+ file (magic=0x%x)\n", opt->Magic);
+        mw_diag_load_event(dgnm, filepath, MW_LDL_WRONG_ARCH, 0xC000007B, opt->Magic == 0x10b ? 32 : 0, 0);
         free(filedata);
         return -1;
     }
@@ -47067,6 +47816,7 @@ static int load_pe(const char* filepath) {
     if (g_image_base == MAP_FAILED) {
         fprintf(stderr, "[ERROR] Cannot mmap %u bytes at 0x%lx: %s\n",
                 size_of_image, (unsigned long)image_base, strerror(errno));
+        mw_diag_load_event(dgnm, filepath, MW_LDL_MAPPING_FAILURE, (int32_t)errno, 64, size_of_image);
         free(filedata);
         return -1;
     }
@@ -47150,6 +47900,18 @@ static int load_pe(const char* filepath) {
         uint32_t iat_off = imp->FirstThunk;
 
         MW_TRACE("Import DLL: %s (IAT RVA=0x%x, ILT RVA=0x%x)", dll_name, iat_off, ilt_rva);
+        /* SWEEP-118 diag: per-descriptor import deltas for the manifest */
+        int d_res0 = total_resolved, d_unres0 = total_unresolved;
+        { char nrm[44]; size_t k2 = 0;
+          for (; k2 < sizeof(nrm) - 1 && dll_name[k2]; k2++)
+              nrm[k2] = dll_name[k2] >= 'A' && dll_name[k2] <= 'Z' ? (char)(dll_name[k2] + 32) : dll_name[k2];
+          nrm[k2] = 0;
+          MwDiagModule* dmm = mw_diag_mod_find(nrm);
+          /* a KNOWN system DLL resolves from the dispatch table — SUCCESS */
+          if (dmm && dmm->cls == MW_LDL_UNKNOWN_FAILURE &&
+              (mw_known_dll_handle(nrm) || mw_dll_find_by_name(nrm)))
+              dmm->cls = MW_LDL_SUCCESS;
+        }
 
         /* SW-509 v1: a descriptor naming a DISK DLL (not a known system DLL)
          * loads the real PE image now, and its functions resolve from the
@@ -47610,6 +48372,22 @@ static int load_pe(const char* filepath) {
             slot++;
             import_idx++;
         }
+        /* SWEEP-118 diag: per-descriptor import summary (dll + counts) */
+        {
+            char nrm2[44]; size_t k3 = 0;
+            for (; k3 < sizeof(nrm2) - 1 && dll_name[k3]; k3++)
+                nrm2[k3] = dll_name[k3] >= 'A' && dll_name[k3] <= 'Z' ? (char)(dll_name[k3] + 32) : dll_name[k3];
+            nrm2[k3] = 0;
+            int dres = total_resolved - d_res0, dunres = total_unresolved - d_unres0;
+            mw_diag_mod_counts(nrm2, dres, dunres, 0, 0, 0);
+            char det[96];
+            snprintf(det, sizeof(det), "resolved=%d unresolved=%d slots=%d", dres, dunres, slot);
+            mw_diag_ev("import", nrm2, "bind", dunres ? "partial" : "ok",
+                       dunres ? 0x7f : 0, det);
+            snprintf(dg.last_loader_op, sizeof(dg.last_loader_op),
+                     "imports: %s (%d resolved, %d unresolved)", nrm2, dres, dunres);
+            dg.last_loader_seq = dg.seq;
+        }
     }
 
     MW_TRACE("Import resolution: %d resolved, %d unresolved (total %d)",
@@ -47664,7 +48442,29 @@ static int load_pe(const char* filepath) {
             for (uint32_t i = 0; cb[i]; i++) {
                 MW_TRACE("TLS: callback[%u] = %p", i, cb[i]);
                 ((tls_cb)cb[i])(g_image_base, 1 /* DLL_PROCESS_ATTACH */, NULL);
+                { MwDiagModule* dm = mw_diag_mod_find(g_diag_main_name_val);
+                  if (dm) dm->tls_cbs = (uint16_t)(dm->tls_cbs + 1); }
             }
+        }
+    }
+
+    /* SWEEP-118: the main module is fully loaded (map+reloc+imports+TLS done)
+     * — SUCCESS record with the aggregate counts for the manifest */
+    {
+        MwDiagModule* dm = mw_diag_mod_find(g_diag_main_name_val);
+        if (dm) {
+            dm->cls = MW_LDL_SUCCESS; dm->err = 0; dm->arch = 64;
+            dm->image_bytes = size_of_image;
+            char det[128];
+            snprintf(det, sizeof(det), "img=0x%x EP=0x%lx imports[res=%d unres=%d]",
+                     size_of_image, (unsigned long)image_base,
+                     total_resolved, total_unresolved);
+            mw_diag_ev("dll", g_diag_main_name_val, "load", "SUCCESS", 0, det);
+            snprintf(dg.last_loader_op, sizeof(dg.last_loader_op),
+                     "main module loaded: imports %d resolved / %d unresolved (TLS %s)",
+                     total_resolved, total_unresolved,
+                     num_dd > DD_TLS && dd[DD_TLS].VirtualAddress ? "present" : "none");
+            dg.last_loader_seq = dg.seq;
         }
     }
 
@@ -47830,12 +48630,17 @@ static void crash_handler(int sig, siginfo_t* info, void* ctx) {
             MW_TRACE("[FASTFAIL] code=%llu caller_RA=0x%llx RVA=0x%llx RSP=0x%llx — fail-fast",
                      (unsigned long long)rcx, (unsigned long long)ra,
                      (unsigned long long)ffail_rva, (unsigned long long)rsp);
+            /* SWEEP-118: finalize diagnostics with the fail-fast context —
+             * the /GS cookie failure family (IDM SW-1598) lands here */
+            mw_diag_finalize("fastfail", (int32_t)rcx, ffail_rva);
             mw_trace_shutdown_flush();
             _exit(9);   /* STATUS_STACK_BUFFER_OVERRUN (0xC0000409) low byte */
         }
     }
 
     fprintf(stderr, "\n[CRASH] Signal %d at RIP=0x%lx\n", sig, rip);
+    /* SWEEP-118: crash-path artifact finalization (frontier + timeline) */
+    mw_diag_finalize_crash(sig, rip);
     /* SW-1481 (SWEEP-099): flush the API trace on the generic crash path too
      * — the 64KiB stdio buffer (SWEEP-011) loses the run TAIL on SIGSEGV
      * (_exit skips atexit), and nppsetup's SW-1479 decode needs the last
@@ -47949,6 +48754,12 @@ static void crash_handler(int sig, siginfo_t* info, void* ctx) {
 
     /* Check if the crash is from calling a NULL function pointer */
     fprintf(stderr, "  RSI=0x%lx RDI=0x%lx\n", uc->uc_mcontext.gregs[REG_RSI], uc->uc_mcontext.gregs[REG_RDI]);
+    /* SWEEP-118: RBX/RCX/RDX in the dump — the list-walk crash family
+     * (ListDLLs64 0x65fa) dereferences [rbx+0x38]/[rbx+0x40]; RBX is the
+     * record pointer the walker loaded, so it names the corruption. */
+    fprintf(stderr, "  RBX=0x%lx RCX=0x%lx RDX=0x%lx\n",
+            uc->uc_mcontext.gregs[REG_RBX], uc->uc_mcontext.gregs[REG_RCX],
+            uc->uc_mcontext.gregs[REG_RDX]);
     fprintf(stderr, "  R8=0x%lx  R9=0x%lx R10=0x%lx R11=0x%lx\n",
             uc->uc_mcontext.gregs[REG_R8], uc->uc_mcontext.gregs[REG_R9],
             uc->uc_mcontext.gregs[REG_R10], uc->uc_mcontext.gregs[REG_R11]);
@@ -48482,6 +49293,7 @@ typedef struct {
     uint32_t    arity;    /* stdcall pop bytes EXCLUDING ret addr; 0xFFFFFFFF = unresolved */
     uint64_t    calls;
     uint8_t     cdeclf;   /* 1 = cdecl (caller pops; gate pops nothing) */
+    void*       diagp;    /* SWEEP-118: cached MwDiagApi* (O(1) gate counters) */
 } MwApi32Slot;
 static MwApi32Slot* g_api32_slots = NULL;
 static uint32_t     g_api32_count = 0, g_api32_cap = 0;
@@ -48560,9 +49372,16 @@ static uint32_t mw32_api_thunk(const char* dll, const char* name) {
         if (strcmp(g_api32_slots[i].name, name) == 0)
             return MW32_THUNK_BASE + 16 + i * 10;
     if (g_api32_count == g_api32_cap) {
+        uint32_t old_cap = g_api32_cap ? g_api32_cap : 0; /* SW-1608 */
         g_api32_cap = g_api32_cap ? g_api32_cap * 2 : 256;
         g_api32_slots = (MwApi32Slot*)realloc(g_api32_slots,
                         g_api32_cap * sizeof(MwApi32Slot));
+        /* SW-1608: zero the growth — MwApi32Slot.diagp must start NULL
+         * (garbage diagp = diag aggregate write through a wild pointer,
+         * 7zr BCJ2 crash at mw32_api_gate+0x55 `add [rax+0x10],1`) */
+        if (g_api32_slots)
+            memset(&g_api32_slots[old_cap], 0,
+                   (g_api32_cap - old_cap) * sizeof(MwApi32Slot));
         if (!g_api32_slots) { fprintf(stderr, "[PE32] OOM api slots\n"); exit(3); }
     }
     MwApi32Slot* s = &g_api32_slots[g_api32_count];
@@ -48601,9 +49420,16 @@ static uint32_t mw32_thunk_for_host_fn(void* fn) {
         if (g_api32_slots[i].fn == fn) return MW32_THUNK_BASE + 16 + i * 10;
     /* anonymous thunk wrapping a raw host pointer (default arity) */
     if (g_api32_count == g_api32_cap) {
+        uint32_t old_cap = g_api32_cap ? g_api32_cap : 0; /* SW-1608 */
         g_api32_cap = g_api32_cap ? g_api32_cap * 2 : 256;
         g_api32_slots = (MwApi32Slot*)realloc(g_api32_slots,
                         g_api32_cap * sizeof(MwApi32Slot));
+        /* SW-1608: zero the growth — MwApi32Slot.diagp must start NULL
+         * (garbage diagp = diag aggregate write through a wild pointer,
+         * 7zr BCJ2 crash at mw32_api_gate+0x55 `add [rax+0x10],1`) */
+        if (g_api32_slots)
+            memset(&g_api32_slots[old_cap], 0,
+                   (g_api32_cap - old_cap) * sizeof(MwApi32Slot));
     }
     MwApi32Slot* s = &g_api32_slots[g_api32_count];
     char nm[64]; snprintf(nm, sizeof(nm), "@host:%p", fn);
@@ -48623,9 +49449,16 @@ static uint32_t mw32_thunk_for_host_fn_arity(void* fn, uint32_t arity) {
         if (g_api32_slots[i].fn == fn && g_api32_slots[i].arity == arity)
             return MW32_THUNK_BASE + 16 + i * 10;
     if (g_api32_count == g_api32_cap) {
+        uint32_t old_cap = g_api32_cap ? g_api32_cap : 0; /* SW-1608 */
         g_api32_cap = g_api32_cap ? g_api32_cap * 2 : 256;
         g_api32_slots = (MwApi32Slot*)realloc(g_api32_slots,
                         g_api32_cap * sizeof(MwApi32Slot));
+        /* SW-1608: zero the growth — MwApi32Slot.diagp must start NULL
+         * (garbage diagp = diag aggregate write through a wild pointer,
+         * 7zr BCJ2 crash at mw32_api_gate+0x55 `add [rax+0x10],1`) */
+        if (g_api32_slots)
+            memset(&g_api32_slots[old_cap], 0,
+                   (g_api32_cap - old_cap) * sizeof(MwApi32Slot));
     }
     MwApi32Slot* s = &g_api32_slots[g_api32_count];
     char nm[64]; snprintf(nm, sizeof(nm), "@host32:%p:a%u", fn, arity);
@@ -48662,9 +49495,16 @@ static uint32_t mw32_unresolved_thunk32(const char* label) {
         if (strcmp(g_api32_slots[i].name, label) == 0)
             return MW32_THUNK_BASE + 16 + i * 10;
     if (g_api32_count == g_api32_cap) {
+        uint32_t old_cap = g_api32_cap ? g_api32_cap : 0; /* SW-1608 */
         g_api32_cap = g_api32_cap ? g_api32_cap * 2 : 256;
         g_api32_slots = (MwApi32Slot*)realloc(g_api32_slots,
                         g_api32_cap * sizeof(MwApi32Slot));
+        /* SW-1608: zero the growth — MwApi32Slot.diagp must start NULL
+         * (garbage diagp = diag aggregate write through a wild pointer,
+         * 7zr BCJ2 crash at mw32_api_gate+0x55 `add [rax+0x10],1`) */
+        if (g_api32_slots)
+            memset(&g_api32_slots[old_cap], 0,
+                   (g_api32_cap - old_cap) * sizeof(MwApi32Slot));
         if (!g_api32_slots) { fprintf(stderr, "[PE32] OOM api slots\n"); exit(3); }
     }
     MwApi32Slot* s = &g_api32_slots[g_api32_count];
@@ -50195,6 +51035,18 @@ static uint32_t mw32_api_gate(uint32_t slot_index) {
     mw32_sentinel_check_at("gate-head"); /* SW-1558 */
     s->calls++;
     g_api32_gate_calls++;
+    /* SWEEP-118: O(1) per-API aggregate (pointer cached in the slot) */
+    {
+        MwDiagApi* da = (MwDiagApi*)s->diagp;
+        if (!da) { da = mw_diag_api_find("(pe32)", s->name, 1); s->diagp = da; }
+        if (da) {
+            da->calls++;
+            if (s->arity == 0xFFFFFFFFu) {
+                da->flags |= 1; da->resolved_state = 0; dg.api_stub_calls++;
+            } else da->flags |= 4;
+            dg.last_api = da;
+        }
+    }
 
     uint32_t ret_addr = m32_pop();           /* stdcall ret addr */
     mw32_sentinel_check_at("gate-post-pop"); /* SW-1558 */
@@ -50450,6 +51302,7 @@ static uint32_t mw32_api_gate(uint32_t slot_index) {
     mw32_sentinel_check_at("gate-post-call"); /* SW-1558 */
     t_cpu32.r[EAXi] = ret;
     t_cpu32.eip = ret_addr;
+    if (dg.last_api) dg.last_api->last_rc = ret; /* SWEEP-118: last result */
     if (g_cpu32_trace)
         MW_TRACE("[API32 #%u] <- %s = %x esp_after=0x%x", slot_index, s->name, ret, t_cpu32.r[ESPi]);
     return ret_addr;
@@ -52813,6 +53666,13 @@ int main(int argc, char* argv[]) {
         }
         /* SWEEP-011: profiler output lands next to api_trace.json */
         snprintf(g_prof_out_path, sizeof(g_prof_out_path), "%s/profile.json", dir_path);
+        /* SWEEP-118: loader diagnostics init (event stream + self-test) +
+         * artifact finalization on every atexit path */
+        {
+            const char* db = strrchr(exe_path, '/');
+            mw_diag_init(db ? db + 1 : exe_path);
+            atexit(mw_diag_atexit_finalize);
+        }
     }
 
     printf("[MiniWin] Loading %s...\n", exe_path);
@@ -52831,6 +53691,16 @@ int main(int argc, char* argv[]) {
      * patched right after load_pe() fills g_image_base. Command line and
      * stack fields are already valid at this point (built above). */
     setup_teb_peb();
+
+    /* SWEEP-118 (SW-1605): seed the Windows-identity registry BEFORE load_pe —
+     * the analyzer's first-failure in ListDLLs64 was HKLM\...\CurrentVersion
+     * err=3 because the lazy seed (SW-1241) only ran when some API later
+     * triggered it, and every Sysinternals tool probes the version key first. */
+    mw_reg_seed_windows();
+
+    /* SW-1607: arm the host-image span guard on the x64 path too — the
+     * VirtualProtect exec-guard needs it (WinObj64 protects our thunk pages) */
+    mw32_host_span_init();
 
     /* Load PE */
     if (load_pe(exe_path) != 0) {

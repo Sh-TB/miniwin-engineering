@@ -1,0 +1,107 @@
+[
+ {
+  "app": "pslist64",
+  "state": "LOAD_COMPLETE",
+  "termination": "exit(0)",
+  "dir": "miniwin-results/pslist64.exe",
+  "milestones": {
+   "PE parsed + image mapped": true,
+   "dependencies resolved": true,
+   "imports unresolved": 0,
+   "module load failures": 0,
+   "clean_exit_rc0": true,
+   "crash": false,
+   "fastfail_gs": false
+  }
+ },
+ {
+  "app": "coreinfo64",
+  "state": "LOAD_COMPLETE",
+  "termination": "exit(0)",
+  "dir": "miniwin-results/coreinfo64.exe",
+  "milestones": {
+   "PE parsed + image mapped": true,
+   "dependencies resolved": true,
+   "imports unresolved": 0,
+   "module load failures": 0,
+   "clean_exit_rc0": true,
+   "crash": false,
+   "fastfail_gs": false
+  }
+ },
+ {
+  "app": "winobj64",
+  "state": "NO_DIAG_RUN",
+  "milestones": {}
+ },
+ {
+  "app": "listdlls64",
+  "state": "CRASHED",
+  "termination": "crash(11)",
+  "dir": "miniwin-results/listdlls64.exe",
+  "milestones": {
+   "PE parsed + image mapped": true,
+   "dependencies resolved": true,
+   "imports unresolved": 0,
+   "module load failures": 0,
+   "clean_exit_rc0": false,
+   "crash": true,
+   "fastfail_gs": false
+  }
+ },
+ {
+  "app": "autoruns64",
+  "state": "PARTIAL",
+  "termination": "exit(1)",
+  "dir": "miniwin-results/autoruns64.exe",
+  "milestones": {
+   "PE parsed + image mapped": true,
+   "dependencies resolved": true,
+   "imports unresolved": 0,
+   "module load failures": 1,
+   "clean_exit_rc0": false,
+   "crash": false,
+   "fastfail_gs": false
+  }
+ },
+ {
+  "app": "idman",
+  "state": "LOAD_COMPLETE",
+  "termination": "exit(0)",
+  "dir": "evidence/sweep081/idman/sandbox/miniwin-results/idman642build2.exe",
+  "milestones": {
+   "PE parsed + image mapped": true,
+   "dependencies resolved": false,
+   "imports unresolved": 0,
+   "module load failures": 0,
+   "clean_exit_rc0": true,
+   "crash": false,
+   "fastfail_gs": false
+  }
+ },
+ {
+  "app": "nppsetup",
+  "state": "PARTIAL",
+  "termination": "exit(0)",
+  "dir": "evidence/sweep081/nppsetup/sandbox/miniwin-results/npp.8.9.8.1.Installer.x64.exe",
+  "milestones": {
+   "PE parsed + image mapped": true,
+   "dependencies resolved": false,
+   "imports unresolved": 0,
+   "module load failures": 5,
+   "clean_exit_rc0": true,
+   "crash": false,
+   "fastfail_gs": false
+  }
+ },
+ {
+  "app": "driverview",
+  "state": "NO_DIAG_RUN",
+  "milestones": {}
+ },
+ {
+  "app": "autologon64",
+  "state": "NO_DIAG_RUN",
+  "milestones": {}
+ }
+]

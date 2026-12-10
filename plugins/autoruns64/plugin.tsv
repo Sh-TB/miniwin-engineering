@@ -1,0 +1,15 @@
+name	autoruns64
+arch	x64
+desc	Sysinternals Autoruns 13.4 x64 (SWEEP-118 NEW #1 - startup-entry enumerator; registry enumeration + shell + Common Controls + list views)
+source_url	https://live.sysinternals.com/Autoruns64.exe
+source_sha256	5602341a829b443ed997e1cc39b0cb8e8e66863dc706a7ebcaf981bbd64bb8db
+artifact	artifacts/sweep118/dl/autoruns64.exe
+unpack	none
+exe	artifacts/sweep118/dl/autoruns64.exe
+args	/accepteula
+runs	3
+timeout	90
+keys
+mouse
+known	NEW
+note	GUI tool: Run/Logon/Explorer/Services/Drivers tabs over registry enumeration; main window + list view + scrolling are the SWEEP-118 targets. Never fabricate startup entries.
