@@ -13465,18 +13465,27 @@ static int32_t mw_perf_hkpd_query(const uint16_t* name, uint32_t* type,
          * main-frame leftover (huge), dance callers pass an init'ed size. */
         uint32_t orig_cap = size ? *size : 0;
         if (size) *size = blen;
-        /* SWEEP-116 (SW-1594): rc=0 for EVERY NULL-buffer HKPD probe. The old
-         * SW-1239 gate (orig_cap >= 0x10000) keyed on pslist's main-frame
-         * leftover, which is arbitrary garbage per run: this round it was
-         * < 0x10000 -> the dance (234) answered -> pslist aborted the name-
-         * table load (jne 0x140003030, "aborts on any nonzero rc") -> the
-         * index->name vector stayed {count>=1, data=0} -> walk
-         * [rax+rcx*8] rax=0 crash RVA 0xa966 (SWEEP-115 first contact).
-         * Perflib channel: the probe succeeds with the required size. */
+        /* SWEEP-116 (SW-1594): rc=0 for NULL-buffer HKPD probes with a
+         * NONZERO cbData (pslist's Counter 009 probe: garbage leftover —
+         * the old SW-1239 gate orig_cap >= 0x10000 miskeyed on 1).
+         * SWEEP-117 (SW-1595): a NULL-buffer probe with cbData==0 answers
+         * ERROR_MORE_DATA (234) + required size — the classic two-pass
+         * dance. pslist64's object loader zeroes the buffer pointer AND
+         * cbData (mov [r14],r12 / mov [rsp+0x38],r12d @0x14000a9d3/a9db),
+         * keeps [r14]=NULL across the call, and retries ONLY on rc==234
+         * (cmp eax,0xea @0x14000aa10): our rc=0 sent it straight to the
+         * PERF-signature check on the NULL buffer -> crash 0xaa9d. MSDN
+         * contract: lpData=NULL + non-NULL cbData -> ERROR_SUCCESS + size;
+         * cbData==0 -> ERROR_MORE_DATA. Both perflib shapes now honest. */
         if (data == NULL) {
-            MW_TRACE("HKPD '%s': NULL-buffer perflib probe -> 0 + size %u (orig_cap %u)",
-                     nb, blen, orig_cap);
-            return 0;
+            if (orig_cap > 0) {
+                MW_TRACE("HKPD '%s': NULL-buffer perflib probe -> 0 + size %u (orig_cap %u)",
+                         nb, blen, orig_cap);
+                return 0;
+            }
+            MW_TRACE("HKPD '%s': NULL/zero-cap probe -> 234 + size %u", nb, blen);
+            mw_SetLastError(234);
+            return 234;
         }
         MW_TRACE("HKPD '%s': NULL-buffer dance probe -> 234 + size %u", nb, blen);
         mw_SetLastError(234);
@@ -13687,9 +13696,21 @@ __attribute__((ms_abi)) int32_t mw_RegQueryValueExW(void* key, const wchar_t* na
 }
 __attribute__((ms_abi)) int32_t mw_RegQueryValueExA(void* key, const char* name, void* res, uint32_t* type, void* data, uint32_t* size) {
     (void)res;
-    /* SWEEP-058 SW-1239 diag: caller attribution for HKPD probes */
-    if (((uint32_t)(uintptr_t)key) == 0x80000004u)
+    /* SWEEP-058 SW-1239 diag: caller attribution for HKPD probes.
+     * SW-1595b (SWEEP-117): pslist64's object grow-loop calls pass-2 with a
+     * DIFFERENT key local than pass-1 ([rsp+0x30] vs the HKPD constant) —
+     * log the silent-early-return class (key==0) so the mismatch is
+     * decodable from api_trace alone. */
+    uint32_t k32 = (uint32_t)(uintptr_t)key;
+    if (k32 == 0x80000004u)
         MW_TRACE("HKPD-A probe caller=%p name=%p", __builtin_return_address(0), (const void*)name);
+    else if (k32 == 0 || (k32 > 0xFFFFu && k32 < 0x90000u))
+        MW_TRACE("RegQueryValueExA bad-key probe key=%08x caller=%p name=%p",
+                 k32, __builtin_return_address(0), (const void*)name);
+    if (__builtin_return_address(0) == (const void*)0x14000aa8cull)
+        MW_TRACE("SW-1595b pass-2 decode: key=%08x name=%p data=%p size=%p *size=%u",
+                 k32, (const void*)name, data, (const void*)size,
+                 size ? *size : 0);
     uint16_t wname[MW_REG_VALN] = {0};
     if (name) {
         char a[MW_REG_VALN] = {0};
@@ -14830,7 +14851,41 @@ __attribute__((ms_abi)) void mw__vcomp_fork(void* fn, size_t nargs,
 
 /* ---- misc process/debug/message ---- */
 __attribute__((ms_abi)) int mw_UnhandledExceptionFilter(void* ptr) {
-    MW_TRACE("UnhandledExceptionFilter()");
+    /* SW-1593b (SWEEP-117): decode the EXCEPTION_POINTERS the guest hands
+     * us (ExceptionRecord: code @+0, address @+8; ContextRecord x86 EIP
+     * @+0xB8 per CONTEXT layout i386: ContextFlags@0, Dr0..@4, Fs@0x1C,
+     *Gs@0x20, Eflags@0x24, Esp@0x28... Eip@0xB8) — the guest's fastfail /
+     * cookie failure path reaches here with the faulting guest EIP. */
+    uint32_t code = 0, addr = 0, eip = 0;
+    if (ptr) {
+        uint32_t rec = 0, ctx = 0;
+        memcpy(&rec, ptr, 4);
+        memcpy(&ctx, (const uint8_t*)ptr + 4, 4);
+        if (rec) { memcpy(&code, (const void*)(uintptr_t)rec, 4);
+                   memcpy(&addr, (const void*)(uintptr_t)(rec + 8), 4); }
+        if (ctx) memcpy(&eip, (const void*)(uintptr_t)(ctx + 0xB8), 4);
+        MW_TRACE("UnhandledExceptionFilter() code=%08x addr=%08x eip=%08x",
+                 code, addr, eip);
+        /* SW-1593b (SWEEP-117): walk the fault context's stack for guest
+         * image return addresses — decodes the cookie-failure caller chain
+         * (the guest's __report_gsfailure passes its own context here). */
+        {
+            uint32_t esp = 0;
+            memcpy(&esp, (const void*)(uintptr_t)(ctx + 0xC4), 4);
+            if (esp) {
+                char b[300]; int o = 0;
+                for (uint32_t i = 0; i < 24 && o < 280; i++) {
+                    uint32_t v = 0;
+                    memcpy(&v, (const void*)(uintptr_t)(esp + 4 * i), 4);
+                    if (v >= 0x400000u && v < 0xa3b000u)
+                        o += snprintf(b + o, sizeof(b) - o, " +%x:%x", 4 * i, v);
+                }
+                if (o) MW_TRACE("[GS-STACK]%s", b);
+            }
+        }
+    } else {
+        MW_TRACE("UnhandledExceptionFilter()");
+    }
     return 0; /* EXCEPTION_CONTINUE_SEARCH */
 }
 static const struct { uint32_t id; const char* txt; } g_fmt_msgs[] = {
@@ -29509,11 +29564,17 @@ __attribute__((ms_abi)) static uint32_t mw_sf_release(void* self) { (void)self; 
 __attribute__((ms_abi)) static long long mw_sf_parsename(void* self, void* hwnd, const void* pbc,
         const uint16_t* name, uint32_t* eaten, void** ppidl, uint32_t* attrs) {
     (void)self; (void)hwnd; (void)pbc;
-    if (ppidl) *ppidl = NULL;
-    /* SW-1593b: SW-1559 bug class — an 8-byte host `*ppidl = pidl` store
-     * zeroed the guest's NEXT 4 bytes (IDM: [ebp-0x18] = the desktop-folder
-     * object slot, read as 0 right after the call -> call [0] -> SIGSEGV).
-     * 32-bit mode stores exactly 4 bytes. */
+    /* SW-1593b RESOLVED (SWEEP-117): the ghost-writer was OUR OWN defensive
+     * `*ppidl = NULL` init — an 8-byte host store that zeroed ppidl AND the
+     * guest's NEXT 4 bytes ([ebp-0x18] = the desktop-folder object slot),
+     * then the post-call release `mov ecx,[eax]` called through 0. The
+     * gate [GHOST] pre/post snapshot bracket pinpointed the writer inside
+     * the fn16 call; the only 8-byte store was this line (SW-1559 class).
+     * 32-bit mode stores exactly 4 bytes everywhere. */
+    if (ppidl) {
+        if (mw32_mode()) *(uint32_t*)ppidl = 0;
+        else *ppidl = NULL;
+    }
     /* SWEEP-116 (SW-1593 chain, IDM boot decode): IDMan's WinMain calls
      * IShellFolder::ParseDisplayName(hwnd,NULL,name,NULL,&pidl,NULL) on the
      * desktop folder right after SHGetDesktopFolder; the old E_FAIL made the
@@ -29523,13 +29584,6 @@ __attribute__((ms_abi)) static long long mw_sf_parsename(void* self, void* hwnd,
      * and SHGetMalloc were already resolved by the same guest, so the pidl
      * round-trips and frees. */
     if (!name || !*name) return 0x80070057u; /* E_INVALIDARG */
-    /* SW-1593b: the boot frame's folder-object slot ([ebp-0x18], 4 bytes
-     * above ppidl) reads 0 after this gate call — the ghost-writer fires
-     * in the gate→callee window (watch timeline: widen sees the object,
-     * callee entry sees 0; interpreter writes ruled out, host-only store).
-     * LEFT AS THE SW-1593b FRONTIER: the boot chain below (ParseDisplayName
-     * round-trip with a real path, PIDL, registry, shell probing) is live
-     * and verified; the slot restoration needs the writer identified. */
     size_t nlen = 0;
     while (nlen < 1024 && name[nlen]) nlen++;
     if (!nlen || nlen >= 1024) return 0x80070057u;
@@ -29559,19 +29613,20 @@ __attribute__((ms_abi)) static long long mw_sf_parsename(void* self, void* hwnd,
     if (!plen) return 0x80070057u;
     /* SHITEMID: cb covers cb field itself + abID; terminator cb=0.
      * abID carries the ORIGINAL WIDE path so SHGetPathFromIDListW/A can
-     * decode the round trip.
-     * SW-1593b ghost-writer bisect: static buffer (no CoTaskMemAlloc /
-     * memset / memcpy) — splits "my allocs clobber" from "the gate does". */
+     * decode the round trip. Allocated CoTaskMem so the guest's
+     * IMalloc::Free / CoTaskMemFree pairs with our allocator, and the
+     * pointer lands in GUEST-REACHABLE memory (a static buffer would be
+     * host-image .bss = the SW-1281 guard range the guest cannot touch). */
     uint8_t* pidl = NULL;
     {
-        static uint8_t static_pidl[1200];
         uint16_t cb = (uint16_t)(2 + (nlen + 1) * 2);
-        if (cb > 1100) cb = 1100;
-        memset(static_pidl, 0, sizeof(static_pidl));
-        *(uint16_t*)static_pidl = cb;
-        memcpy(static_pidl + 2, name, cb - 2);
-        *(uint16_t*)(static_pidl + cb) = 0;
-        pidl = static_pidl;
+        uint16_t total = (uint16_t)(cb + 2);
+        pidl = (uint8_t*)mw_CoTaskMemAlloc(total);
+        if (!pidl) return 0x8007000Eu; /* E_OUTOFMEMORY */
+        memset(pidl, 0, total);
+        *(uint16_t*)pidl = cb;
+        memcpy(pidl + 2, name, (nlen + 1) * 2); /* wide path + NUL inside abID */
+        *(uint16_t*)(pidl + cb) = 0;            /* ITEMIDLIST terminator */
     }
     if (ppidl) {
         if (mw32_mode()) *(uint32_t*)ppidl = (uint32_t)(uintptr_t)pidl;
@@ -50236,9 +50291,23 @@ static uint32_t mw32_api_gate(uint32_t slot_index) {
     } else {
         mw32_fn16_t fn = (mw32_fn16_t)(void*)s->fn;
         if (!fn) { fprintf(stderr, "[PE32] slot '%s' has NULL fn\n", s->name); exit(3); }
+        /* SW-1593b ghost-writer bisect (SWEEP-117): snapshot the two slots
+         * ABOVE the widest arg (esp+56/+60 — where IDM's boot frame keeps
+         * the desktop-folder object) around the host call. If pre != post,
+         * the writer is INSIDE the fn16 call (callee prologue class); if
+         * equal but the callee entry sees 0, it is the gate pre-call path. */
+        uint32_t ghost_pre = 0, ghost_post = 0;
+        uint32_t ghost_esp = t_cpu32.r[ESPi];
+        if (g_cpu32_trace) ghost_pre = m32_ld32(ghost_esp + 60);
         uint64_t r = fn(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7],
                         a[8], a[9], a[10], a[11], a[12], a[13], a[14], a[15]);
         ret = (uint32_t)r;
+        if (g_cpu32_trace && ghost_pre != 0) {
+            ghost_post = m32_ld32(ghost_esp + 60);
+            if (ghost_post != ghost_pre)
+                MW_TRACE("[GHOST] esp=%08x pre=%08x post=%08x slot=%s",
+                         ghost_esp, ghost_pre, ghost_post, s->name);
+        }
         /* GetProcAddress-returns-host-ptr: convert to a 32-bit thunk VA so
          * the interpreter can gate it later (SW-1281 contract).
          * SW-1320 (sweep073): prefer a NAMED slot via mw32_api_thunk so the

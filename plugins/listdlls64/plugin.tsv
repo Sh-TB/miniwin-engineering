@@ -1,0 +1,15 @@
+name	listdlls64
+arch	x64
+desc	Sysinternals ListDLLs 3.02 x64 (SWEEP-117 NEW #2 - CLI process DLL enumerator; snapshot + module-walk over our NtQuerySystemInformation class 5)
+source_url	https://live.sysinternals.com/listdlls64.exe
+source_sha256	641405893f7966a065897758f8edf611610d764175d2bc4d96fbeda96409d058
+artifact	artifacts/sweep116/dl/listdlls64.exe
+unpack	none
+exe	artifacts/sweep116/dl/listdlls64.exe
+args
+runs	3
+timeout	75
+keys
+mouse
+known	NEW
+note	Console tool: EnumProcessModules/NtQuerySystemInformation walk + printf output path

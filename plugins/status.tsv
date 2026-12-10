@@ -340,3 +340,10 @@ winrarinstd	x64	ALIVE_PUMP_AT_TIMEOUT frames=1	/home/z/my-project/workspace/mini
 npp64	x64	ALIVE_PUMP_AT_TIMEOUT frames=5	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/npp.portable.x64.x/notepad++.exe	 rc=124 rc=124 rc=124	frames=5 uniq=1 diff=	SW-1298-x64 SW-1371 SW-1360	sweep081
 coreinfo64	x64	EXIT rc=0 frames=0	artifacts/sweep116/dl/coreinfo64.exe	 rc=0 rc=0 rc=0	frames=0 uniq=0 diff=	NEW	sweep081
 winobj64	x64	FRONTIER_SW crash=1 undecoded steps=?	artifacts/sweep116/dl/winobj64.exe	 rc=139 rc=139 rc=139	frames=0 uniq=0 diff=	NEW	sweep081
+pslist64	x64	FRONTIER_SW crash=1 undecoded steps=?	artifacts/sweep115/dl/pslist64.exe	 rc=139 rc=139 rc=139	frames=0 uniq=0 diff=	NEW	sweep081
+pslist64	x64	FRONTIER_SW crash=1 undecoded steps=?	artifacts/sweep115/dl/pslist64.exe	 rc=139 rc=139 rc=139	frames=0 uniq=0 diff=	NEW	sweep081
+pslist64	x64	EXIT rc=0 frames=0	artifacts/sweep115/dl/pslist64.exe	 rc=0 rc=0 rc=0	frames=0 uniq=0 diff=	NEW	sweep081
+idman	x86	PASS_LAUNCH_RENDER rc=0	/home/z/my-project/workspace/miniwin-engineering/evidence/sweep081/idman/sandbox/Installers/idman642build2.exe	 rc=0 rc=0 rc=0	frames=1 uniq=1 diff=	SW-1370 SW-1362 SW-1363	sweep081
+listdlls64	x64	FRONTIER_SW crash=1 undecoded steps=?	artifacts/sweep116/dl/listdlls64.exe	 rc=139 rc=139 rc=139	frames=0 uniq=0 diff=	NEW	sweep081
+pslist64	x64	EXIT rc=0 frames=0	artifacts/sweep115/dl/pslist64.exe	 rc=0 rc=0 rc=0	frames=0 uniq=0 diff=	NEW	sweep081
+coreinfo64	x64	BLOCKED_DOWNLOAD	https://live.sysinternals.com/coreinfo64.exe	no verified artifact (fetch_guest failed, no legacy copy)	NEW	sweep081

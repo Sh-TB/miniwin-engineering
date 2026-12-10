@@ -1,0 +1,15 @@
+name	autologon64
+arch	x64
+desc	Sysinternals Autologon 3.11 x64 (SWEEP-117 NEW #1 - small GUI dialog app; credentials auto-logon config)
+source_url	https://live.sysinternals.com/Autologon64.exe
+source_sha256	1da6e3271f14c2ec4dc824e0dac2d7ad9b967247f7f17ff0aefe4ce28e1f1b89
+artifact	artifacts/sweep116/dl/autologon64.exe
+unpack	none
+exe	artifacts/sweep116/dl/autologon64.exe
+args
+runs	3
+timeout	75
+keys	9,27
+mouse	200,150;350,180
+known	NEW
+note	Tiny Win32 dialog GUI - tests the dialog-manager path end to end (DialogBox/GetDlgItem/WndProc)
