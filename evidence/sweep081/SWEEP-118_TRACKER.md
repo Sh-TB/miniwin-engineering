@@ -53,6 +53,7 @@ scripts persisted under /home/z/my-project/scripts/s118_replay_*.py).
 | SW-1605 | Sysinternals tools see HKLM\...\CurrentVersion err=3 before the lazy seed | seed ran on first API trigger, tools probe earlier | mw_reg_seed_windows() before load_pe in main | first-failure noise removed for the family |
 | SW-1606 | WinObj64: 6 kernel32 + 1 comctl32 unresolved (MapViewOfFileEx, VirtualProtectEx, VirtualAllocEx, CreateRemoteThreadEx, Get/WritePrivateProfileStructW, DestroyPropertySheetPage) | Ex-family absent | self-target delegates + honest foreign-process refusals | unresolved = 0 |
 | SW-1607 | WinObj64 0x202c590 ACCERR: guest VirtualProtect(PAGE_READWRITE) on OUR fn-thunk page (host .text 0x2006000-0x2125000) stripped PROT_EXEC | loader image span not armed on the x64 path + no exec floor for host pages | host-span guard + R\|W\|X floor for host-image pages; mw32_host_span_init() in main | **WinObj64 crash=1 → ALIVE_PUMP_AT_TIMEOUT ×3** (message pump + input dispatch live) |
+| SW-1609 | ALIVE_PUMP battery runs lost their diag artifacts at timeout-kill | runner kills with SIGTERM; no handler | sigaction(SIGTERM) -> mw_diag_finalize("terminated") -> _exit(143) | winobj64 battery artifacts now materialize (terminated(15), 37 events); pslist regression green |
 | SW-1608 | 7zr crash mw32_api_gate+0x55 `add [rax+0x10],1`; idman/nppsetup died at 14–25 steps | PE32 slot array realloc left MwApi32Slot.diagp GARBAGE → diag aggregate write through a wild pointer (diagnostics corrupted the runtime — the exact failure mode the design forbids) | zero the growth region on every realloc; old_cap captured | **idman: FASTFAIL death → PASS_LAUNCH_RENDER rc=0 frames=1 (real message box!)**, nppsetup EXIT rc=0 |
 
 ## 4. Application scorecard (independent milestones)
@@ -75,7 +76,7 @@ scripts persisted under /home/z/my-project/scripts/s118_replay_*.py).
 2. WinObj64 frame capture (ALIVE_PUMP → first frame); then data-export decode.
 3. Autoruns64 GUI: the DialogBoxParamW family (shares SW-1599's compositor work).
 4. 7z installer SEH decode (0x211b655) → 7zFM extraction → 7zFM battery.
-5. diag finalize on SIGTERM (ALIVE_PUMP runs lose artifacts at timeout-kill).
+5. ~~diag finalize on SIGTERM~~ **DONE (SW-1609)**: SIGTERM handler finalizes; winobj battery verdict terminated(15), 37 events + 16 modules banked.
 6. Registry: seed HKCU\Software\Sysinternals\<tool> sub-values WinObj/ListDLLs probe (registry_failures.txt lists them).
 
 ## 6. Honesty labels
