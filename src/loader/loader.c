@@ -47510,6 +47510,11 @@ static void mw_diag_finalize_crash(int sig, uint64_t rip) {
 static void mw_diag_atexit_finalize(void) {
     mw_diag_finalize("exit", 0, 0);
 }
+/* SW-1609: battery-timeout finalize (SIGTERM from the runner) */
+static void mw_diag_sigterm_handler(int sig) {
+    mw_diag_finalize("terminated", sig, 0);
+    _exit(143);
+}
 /* early-path miss recorders (declared before load_pe for the API handlers) */
 static void mw_diag_miss_file(const char* what, int32_t err) {
     mw_diag_miss(dg.files, &dg.nfiles, what, err, "file", "", "open");
@@ -53701,6 +53706,17 @@ int main(int argc, char* argv[]) {
     /* SW-1607: arm the host-image span guard on the x64 path too — the
      * VirtualProtect exec-guard needs it (WinObj64 protects our thunk pages) */
     mw32_host_span_init();
+
+    /* SW-1609: SIGTERM -> diag finalize (ALIVE_PUMP battery runs are killed
+     * at the timeout; without this the 13 artifacts never materialize for
+     * pump-alive apps — winobj64's run1..3 lost their evidence). */
+    {
+        struct sigaction tsa;
+        memset(&tsa, 0, sizeof(tsa));
+        tsa.sa_handler = mw_diag_sigterm_handler;
+        sigemptyset(&tsa.sa_mask);
+        sigaction(SIGTERM, &tsa, NULL);
+    }
 
     /* Load PE */
     if (load_pe(exe_path) != 0) {
