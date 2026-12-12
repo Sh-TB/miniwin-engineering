@@ -179,3 +179,25 @@ SW-1610. One line per item; DONE items get a ✓ and the commit hash.
   remains PARTIAL with the full evidence trail banked for the next coder.
 - Regressions: pslist64/coreinfo64/winobj64 EXIT rc=0; idman PASS_LAUNCH_RENDER
   frames=1; G1 PIN 12/12 (evidence/master/g1/20261212_224513).
+
+## Wide-battery refresh (N10, post-SW-1610/1611, 3-run discipline)
+| app | verdict | frames |
+|---|---|---|
+| pslist64 | EXIT rc=0 + CHECK-OK | 0 (CLI) |
+| coreinfo64 | EXIT rc=0 | 0 (CLI) |
+| winobj64 | EXIT rc=0 | 0 |
+| autoruns64 | EXIT rc=1 (module_fail cleared) | 0 |
+| listdlls64 | 0x65fa crash (SW-1604 PARTIAL) | 0 (CLI) |
+| idman | PASS_LAUNCH_RENDER | 1 |
+| usbdeview | ALIVE_PUMP | 2 |
+| produkey | ALIVE_PUMP | 1 |
+| shexview | ALIVE_PUMP | 1 |
+| devmanview | ALIVE_PUMP | 1 |
+| hashmyfiles | ALIVE_PUMP | 1 |
+| notepad2mod | ALIVE_PUMP | 7 (uniq 6) |
+| everything / autologon64 | ALIVE_PUMP | 0 (frame capture = W1) |
+| resourcesextract / tcpview64 | EXIT rc=0 | 0 |
+| driverview | FRONTIER_SW crash (SW-1597) | 0 |
+
+Next high-value: W1 frame capture for the two frames=0 pump-alive apps;
+A2-A5 autoruns GUI; I2 IDM wizard progression.
