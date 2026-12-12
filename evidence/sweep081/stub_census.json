@@ -1,0 +1,638 @@
+{
+ "per_dll": {
+  "KERNEL32.DLL": {
+   "REAL": 620,
+   "TOTAL": 687,
+   "STUB": 67
+  },
+  "USER32.DLL": {
+   "REAL": 523,
+   "TOTAL": 552,
+   "STUB": 29
+  },
+  "MSVCRT.DLL": {
+   "REAL": 433,
+   "TOTAL": 442,
+   "STUB": 9
+  },
+  "GDI32.DLL": {
+   "STUB": 11,
+   "TOTAL": 251,
+   "REAL": 240
+  },
+  "ADVAPI32.DLL": {
+   "REAL": 201,
+   "TOTAL": 228,
+   "STUB": 27
+  },
+  "SHLWAPI.DLL": {
+   "STUB": 11,
+   "TOTAL": 97,
+   "REAL": 86
+  },
+  "GDIPLUS.DLL": {
+   "REAL": 96,
+   "TOTAL": 96
+  },
+  "WS2_32.DLL": {
+   "REAL": 73,
+   "TOTAL": 75,
+   "STUB": 2
+  },
+  "SHELL32.DLL": {
+   "REAL": 60,
+   "TOTAL": 70,
+   "STUB": 10
+  },
+  "OLE32.DLL": {
+   "REAL": 53,
+   "TOTAL": 60,
+   "STUB": 7
+  },
+  "COMCTL32.DLL": {
+   "REAL": 41,
+   "TOTAL": 48,
+   "STUB": 7
+  },
+  "NTDLL.DLL": {
+   "REAL": 24,
+   "TOTAL": 41,
+   "STUB": 17
+  },
+  "OLEAUT32.DLL": {
+   "REAL": 34,
+   "TOTAL": 35,
+   "STUB": 1
+  },
+  "UXTHEME.DLL": {
+   "STUB": 8,
+   "TOTAL": 35,
+   "REAL": 27
+  },
+  "WINMM.DLL": {
+   "REAL": 28,
+   "TOTAL": 28
+  },
+  "API-MS-WIN-CRT-STDIO-L1-1-0.DLL": {
+   "STUB": 1,
+   "TOTAL": 26,
+   "REAL": 25
+  },
+  "WLDAP32.DLL": {
+   "REAL": 26,
+   "TOTAL": 26
+  },
+  "API-MS-WIN-CRT-RUNTIME-L1-1-0.DLL": {
+   "REAL": 20,
+   "TOTAL": 25,
+   "STUB": 5
+  },
+  "WINHTTP.DLL": {
+   "REAL": 24,
+   "TOTAL": 24
+  },
+  "CRYPT32.DLL": {
+   "REAL": 21,
+   "TOTAL": 22,
+   "STUB": 1
+  },
+  "NETAPI32.DLL": {
+   "REAL": 22,
+   "TOTAL": 22
+  },
+  "COMDLG32.DLL": {
+   "REAL": 21,
+   "TOTAL": 21
+  },
+  "IPHLPAPI.DLL": {
+   "UNRESOLVED": 1,
+   "TOTAL": 19,
+   "REAL": 15,
+   "STUB": 3
+  },
+  "IMM32.DLL": {
+   "REAL": 16,
+   "TOTAL": 16
+  },
+  "ODBC32.DLL": {
+   "REAL": 14,
+   "TOTAL": 14
+  },
+  "MPR.DLL": {
+   "REAL": 13,
+   "TOTAL": 13
+  },
+  "API-MS-WIN-CRT-MATH-L1-1-0.DLL": {
+   "REAL": 4,
+   "TOTAL": 11,
+   "STUB": 7
+  },
+  "API-MS-WIN-CRT-TIME-L1-1-0.DLL": {
+   "REAL": 10,
+   "TOTAL": 11,
+   "STUB": 1
+  },
+  "WTSAPI32.DLL": {
+   "REAL": 9,
+   "TOTAL": 9
+  },
+  "NDDEAPI.DLL": {
+   "REAL": 7,
+   "TOTAL": 9,
+   "STUB": 2
+  },
+  "SETUPAPI.DLL": {
+   "REAL": 8,
+   "TOTAL": 8
+  },
+  "WINSTA.DLL": {
+   "STUB": 2,
+   "TOTAL": 7,
+   "REAL": 5
+  },
+  "API-MS-WIN-CRT-LOCALE-L1-1-0.DLL": {
+   "STUB": 6,
+   "TOTAL": 6
+  },
+  "VERSION.DLL": {
+   "REAL": 6,
+   "TOTAL": 6
+  },
+  "ACTIVEDS.DLL": {
+   "REAL": 6,
+   "TOTAL": 6
+  },
+  "VCRUNTIME140.DLL": {
+   "REAL": 3,
+   "TOTAL": 5,
+   "STUB": 2
+  },
+  "SECUR32.DLL": {
+   "REAL": 5,
+   "TOTAL": 5
+  },
+  "WEVTAPI.DLL": {
+   "REAL": 5,
+   "TOTAL": 5
+  },
+  "WINSPOOL.DRV": {
+   "REAL": 3,
+   "TOTAL": 5,
+   "STUB": 2
+  },
+  "MFPLAT.DLL": {
+   "REAL": 5,
+   "TOTAL": 5
+  },
+  "API-MS-WIN-CRT-STRING-L1-1-0.DLL": {
+   "REAL": 4,
+   "TOTAL": 4
+  },
+  "POWRPROF.DLL": {
+   "UNRESOLVED": 1,
+   "TOTAL": 4,
+   "REAL": 3
+  },
+  "FLTLIB.DLL": {
+   "REAL": 4,
+   "TOTAL": 4
+  },
+  "API-MS-WIN-CRT-ENVIRONMENT-L1-1-0.DLL": {
+   "STUB": 1,
+   "TOTAL": 3,
+   "REAL": 2
+  },
+  "API-MS-WIN-CRT-PRIVATE-L1-1-0.DLL": {
+   "REAL": 2,
+   "TOTAL": 3,
+   "STUB": 1
+  },
+  "API-MS-WIN-CRT-UTILITY-L1-1-0.DLL": {
+   "REAL": 3,
+   "TOTAL": 3
+  },
+  "DWMAPI.DLL": {
+   "REAL": 3,
+   "TOTAL": 3
+  },
+  "MSIMG32.DLL": {
+   "REAL": 3,
+   "TOTAL": 3
+  },
+  "SNMPAPI.DLL": {
+   "REAL": 3,
+   "TOTAL": 3
+  },
+  "OLEACC.DLL": {
+   "REAL": 3,
+   "TOTAL": 3
+  },
+  "API-MS-WIN-CORE-WINRT-ERROR-L1-1-0.DLL": {
+   "REAL": 3,
+   "TOTAL": 3
+  },
+  "IMAGEHLP.DLL": {
+   "REAL": 1,
+   "TOTAL": 3,
+   "STUB": 2
+  },
+  "SSPICLI.DLL": {
+   "REAL": 2,
+   "TOTAL": 2
+  },
+  "ACLUI.DLL": {
+   "UNRESOLVED": 1,
+   "TOTAL": 2,
+   "REAL": 1
+  },
+  "API-MS-WIN-CRT-FILESYSTEM-L1-1-0.DLL": {
+   "REAL": 2,
+   "TOTAL": 2
+  },
+  "NORMALIZ.DLL": {
+   "REAL": 2,
+   "TOTAL": 2
+  },
+  "PSAPI.DLL": {
+   "REAL": 2,
+   "TOTAL": 2
+  },
+  "RPCRT4.DLL": {
+   "REAL": 2,
+   "TOTAL": 2
+  },
+  "API-MS-WIN-CORE-WINRT-ERROR-L1-1-1.DLL": {
+   "REAL": 2,
+   "TOTAL": 2
+  },
+  "DBGENG.DLL": {
+   "REAL": 2,
+   "TOTAL": 2
+  },
+  "SENSAPI.DLL": {
+   "REAL": 2,
+   "TOTAL": 2
+  },
+  "KERNELBASE.DLL": {
+   "REAL": 1,
+   "TOTAL": 1
+  },
+  "BCRYPTPRIMITIVES.DLL": {
+   "REAL": 1,
+   "TOTAL": 1
+  },
+  "API-MS-WIN-CRT-HEAP-L1-1-0.DLL": {
+   "REAL": 1,
+   "TOTAL": 1
+  },
+  "API-MS-WIN-CRT-CONVERT-L1-1-0.DLL": {
+   "REAL": 1,
+   "TOTAL": 1
+  },
+  "API-MS-WIN-APPMODEL-RUNTIME-L1-1-2.DLL": {
+   "REAL": 1,
+   "TOTAL": 1
+  },
+  "FILTERMESSAGE.DLL": {
+   "REAL": 1,
+   "TOTAL": 1
+  },
+  "CREDUI.DLL": {
+   "REAL": 1,
+   "TOTAL": 1
+  },
+  "API-MS-WIN-SHCORE-STREAM-WINRT-L1-1-0.DLL": {
+   "REAL": 1,
+   "TOTAL": 1
+  },
+  "API-MS-WIN-CORE-WINRT-L1-1-0.DLL": {
+   "REAL": 1,
+   "TOTAL": 1
+  },
+  "MFREADWRITE.DLL": {
+   "REAL": 1,
+   "TOTAL": 1
+  },
+  "MF.DLL": {
+   "REAL": 1,
+   "TOTAL": 1
+  },
+  "DBGHELP.DLL": {
+   "REAL": 1,
+   "TOTAL": 1
+  },
+  "WININET.DLL": {
+   "REAL": 1,
+   "TOTAL": 1
+  },
+  "WINTRUST.DLL": {
+   "REAL": 1,
+   "TOTAL": 1
+  }
+ },
+ "stub_apis": {
+  "GDI32.DLL": [
+   "GetTextExtentPointW=mw_GetTextExtentPointW(STUB)",
+   "GetTextExtentPointW=mw_GetTextExtentPointW(STUB)",
+   "SetTextCharacterExtra=mw_SetTextCharacterExtra(STUB)",
+   "SetTextCharacterExtra=mw_SetTextCharacterExtra(STUB)",
+   "GetTextCharacterExtra=mw_GetTextCharacterExtra(STUB)",
+   "GetTextCharacterExtra=mw_GetTextCharacterExtra(STUB)",
+   "SetDCPenColor=mw_SetDCPenColor(STUB)",
+   "GetTextExtentExPointW=mw_GetTextExtentExPointW(STUB)",
+   "GetEnhMetaFileHeader=mw_GetEnhMetaFileHeaderW(STUB)",
+   "DeleteEnhMetaFile=mw_DeleteEnhMetaFile(STUB)",
+   "GetFontData=mw_GetFontData(STUB)"
+  ],
+  "ADVAPI32.DLL": [
+   "RegisterTraceGuidsW=mw_RegisterTraceGuidsW(STUB)",
+   "RegisterTraceGuidsW=mw_RegisterTraceGuidsW(STUB)",
+   "RegSaveKeyA=mw_RegSaveKeyA(STUB)",
+   "RegRestoreKeyW=mw_RegRestoreKeyW(STUB)",
+   "RegRestoreKeyA=mw_RegRestoreKeyA(STUB)",
+   "EqualSid=mw_EqualSid(STUB)",
+   "RegOpenKeyA=mw_RegOpenKeyA(STUB)",
+   "RegSetValueExA=mw_RegSetValueExA(STUB)",
+   "RegDeleteKeyA=mw_RegDeleteKeyA(STUB)",
+   "RegDeleteKeyA=mw_RegDeleteKeyA(STUB)",
+   "AccessCheck=mw_AccessCheck(STUB)",
+   "StartServiceCtrlDispatcherW=mw_StartServiceCtrlDispatcherW(STUB)",
+   "RegLoadKeyA=mw_RegLoadKeyA(STUB)",
+   "RegUnLoadKeyA=mw_RegUnLoadKeyA(STUB)",
+   "RegConnectRegistryA=mw_RegConnectRegistryA(STUB)",
+   "CryptDestroyHash=mw_CryptDestroyHash(STUB)",
+   "CryptDestroyHash=mw_CryptDestroyHash(STUB)",
+   "OpenBackupEventLogA=mw_OpenBackupEventLogA(STUB)",
+   "BackupEventLogA=mw_BackupEventLogA(STUB)",
+   "ClearEventLogA=mw_ClearEventLogA(STUB)",
+   "NotifyChangeEventLog=mw_NotifyChangeEventLog(STUB)",
+   "GetNumberOfEventLogRecords=mw_GetNumberOfEventLogRecords(STUB)",
+   "LsaQueryInformationPolicy=mw_LsaQueryInformationPolicy(STUB)",
+   "ReadEventLogA=mw_ReadEventLogA(STUB)",
+   "SaferCloseLevel=mw_SaferCloseLevel(STUB)",
+   "SaferComputeTokenFromLevel=mw_SaferComputeTokenFromLevel(STUB)",
+   "SaferIdentifyLevel=mw_SaferIdentifyLevel(STUB)"
+  ],
+  "KERNEL32.DLL": [
+   "CreateWaitableTimerA=mw_CreateWaitableTimerA(STUB)",
+   "QueueUserAPC=mw_QueueUserAPC(STUB)",
+   "GetModuleHandleA=mw_GetModuleHandleA(STUB)",
+   "IsWow64Process2=mw_IsWow64Process2(STUB)",
+   "LoadLibraryA=mw_LoadLibraryA(STUB)",
+   "QueryPerformanceFrequency=mw_QueryPerformanceFrequency(STUB)",
+   "TlsGetValue=mw_TlsGetValue(STUB)",
+   "TlsSetValue=mw_TlsSetValue(STUB)",
+   "VirtualProtect=mw_VirtualProtect(STUB)",
+   "WaitForSingleObjectEx=mw_WaitForSingleObjectEx(STUB)",
+   "GetThreadId=mw_GetThreadId(STUB)",
+   "SwitchToThread=mw_SwitchToThread(STUB)",
+   "DisableThreadLibraryCalls=mw_DisableThreadLibraryCalls(STUB)",
+   "FlushProcessWriteBuffers=mw_FlushProcessWriteBuffers(STUB)",
+   "HeapSize=mw_HeapSize(STUB)",
+   "HeapValidate=mw_HeapValidate(STUB)",
+   "HeapSetInformation=mw_HeapSetInformation(STUB)",
+   "HeapQueryInformation=mw_HeapQueryInformation(STUB)",
+   "HeapCompact=mw_HeapCompact(STUB)",
+   "GlobalFindAtomW=mw_GlobalFindAtomW(STUB)",
+   "GlobalDeleteAtom=mw_GlobalDeleteAtom(STUB)",
+   "GlobalGetAtomNameW=mw_GlobalGetAtomNameW(STUB)",
+   "InterlockedCompareExchangePointer=mw_InterlockedCompareExchangePointer(STUB)",
+   "FileTimeToSystemTime=mw_FileTimeToSystemTime(STUB)",
+   "SystemTimeToFileTime=mw_SystemTimeToFileTime(STUB)",
+   "GetVersion=mw_GetVersion(STUB)",
+   "GetVersionExA=mw_GetVersionExA(STUB)",
+   "AllocConsole=mw_AllocConsole(STUB)",
+   "AttachConsole=mw_AttachConsole(STUB)",
+   "SetConsoleCtrlHandler=mw_SetConsoleCtrlHandler(STUB)",
+   "GetNumberOfConsoleInputEvents=mw_GetNumberOfConsoleInputEvents(STUB)",
+   "PeekConsoleInputA=mw_PeekConsoleInputA(STUB)",
+   "PeekConsoleInputW=mw_PeekConsoleInputW(STUB)",
+   "ReadConsoleW=mw_ReadConsoleW(STUB)",
+   "ReadConsoleInputW=mw_ReadConsoleInputW(STUB)",
+   "ReadConsoleInputA=mw_ReadConsoleInputA(STUB)",
+   "LockResource=mw_LockResource(STUB)",
+   "SizeofResource=mw_SizeofResource(STUB)",
+   "FreeResource=mw_FreeResource(STUB)",
+   "EnumResourceNamesW=mw_EnumResourceNamesW(STUB)",
+   "LoadLibraryExA=mw_LoadLibraryExA(STUB)",
+   "VirtualAllocEx=mw_VirtualAllocEx(STUB)",
+   "VirtualProtectEx=mw_VirtualProtectEx(STUB)",
+   "MapViewOfFileEx=mw_MapViewOfFileEx(STUB)",
+   "CreateRemoteThreadEx=mw_CreateRemoteThreadEx(STUB)",
+   "GetPrivateProfileStructW=mw_GetPrivateProfileStructW(STUB)",
+   "VirtualAlloc=mw_VirtualAlloc(STUB)",
+   "MapViewOfFile=mw_MapViewOfFile(STUB)",
+   "CreateSemaphoreW=mw_CreateSemaphoreW(STUB)",
+   "MoveFileExA=mw_MoveFileExA(STUB)",
+   "SleepEx=mw_SleepEx(STUB)",
+   "VerSetConditionMask=mw_VerSetConditionMask(STUB)",
+   "VerifyVersionInfoW=mw_VerifyVersionInfoW(STUB)",
+   "VerifyVersionInfoA=mw_VerifyVersionInfoA(STUB)",
+   "GetSystemDefaultLangID=mw_GetSystemDefaultLangID(STUB)",
+   "CreateMutexExW=mw_CreateMutexExW(STUB)",
+   "CreateEventExW=mw_CreateEventExW(STUB)",
+   "MulDiv=mw_MulDiv(STUB)",
+   "GetSystemWow64DirectoryW=mw_GetSystemWow64DirectoryW(STUB)",
+   "GetDateFormatA=mw_GetDateFormatA(STUB)",
+   "EnumResourceNamesA=mw_EnumResourceNamesA(STUB)",
+   "EnumResourceTypesW=mw_EnumResourceTypesW(STUB)",
+   "EndUpdateResourceW=mw_EndUpdateResourceW(STUB)",
+   "IsValidLanguageGroup=mw_IsValidLanguageGroup(STUB)",
+   "EnumSystemCodePagesW=mw_EnumSystemCodePagesW(STUB)",
+   "OpenFile=mw_OpenFile(STUB)",
+   "QueueUserAPC=mw_QueueUserAPC(STUB)"
+  ],
+  "VCRUNTIME140.DLL": [
+   "__CxxFrameHandler3=mw__CxxFrameHandler(STUB)",
+   "terminate=mw_msvcrt_terminate(STUB)"
+  ],
+  "API-MS-WIN-CRT-RUNTIME-L1-1-0.DLL": [
+   "_control87=mw__control87(STUB)",
+   "_controlfp=mw__controlfp(STUB)",
+   "_beginthread=mw__beginthread(STUB)",
+   "_initialize_wide_environment=mw__initialize_wide_environment(STUB)",
+   "_crt_at_quick_exit=mw__crt_at_quick_exit(STUB)"
+  ],
+  "API-MS-WIN-CRT-ENVIRONMENT-L1-1-0.DLL": [
+   "_wputenv_s=mw__wputenv_s(STUB)"
+  ],
+  "API-MS-WIN-CRT-STDIO-L1-1-0.DLL": [
+   "_sopen_dispatch=mw__sopen_dispatch(STUB)"
+  ],
+  "API-MS-WIN-CRT-LOCALE-L1-1-0.DLL": [
+   "___lc_collate_cp_func=mw___lc_collate_cp_func(STUB)",
+   "___lc_locale_name_func=mw___lc_locale_name_func(STUB)",
+   "__pctype_func=mw___pctype_func(STUB)",
+   "_lock_locales=mw__lock_locales(STUB)",
+   "_unlock_locales=mw__unlock_locales(STUB)",
+   "setlocale=mw_setlocale_bridge(STUB)"
+  ],
+  "MSVCRT.DLL": [
+   "_ismbblead=mw_ismbblead(STUB)",
+   "_unlock=mw__unlock(STUB)",
+   "?terminate@@YAXXZ=mw_msvcrt_terminate(STUB)",
+   "??1type_info@@UEAA@XZ=mw_type_info_dtor(STUB)",
+   "_purecall=mw__purecall(STUB)",
+   "__CxxFrameHandler=mw__CxxFrameHandler(STUB)",
+   "_wtoi=mw__wtoi(STUB)",
+   "_wcslwr=mw__wcslwr(STUB)",
+   "_itow=mw__itow(STUB)"
+  ],
+  "IPHLPAPI.DLL": [
+   "Ordinal176=mw_unresolved_import_stub(UNRESOLVED)",
+   "GetNumberOfInterfaces=mw_GetNumberOfInterfaces(STUB)",
+   "GetInterfaceInfo=mw_GetInterfaceInfo(STUB)",
+   "GetIfEntry=mw_GetIfEntry(STUB)"
+  ],
+  "POWRPROF.DLL": [
+   "Ordinal277=mw_unresolved_import_stub(UNRESOLVED)"
+  ],
+  "ACLUI.DLL": [
+   "Ordinal1=mw_unresolved_import_stub(UNRESOLVED)"
+  ],
+  "API-MS-WIN-CRT-MATH-L1-1-0.DLL": [
+   "_j0=mw__j0(STUB)",
+   "_y0=mw__y0(STUB)",
+   "erfc=mw_erfc(STUB)",
+   "fdim=mw_fdim(STUB)",
+   "logb=mw_logb(STUB)",
+   "nearbyint=mw_nearbyint(STUB)",
+   "tgamma=mw_tgamma(STUB)"
+  ],
+  "API-MS-WIN-CRT-PRIVATE-L1-1-0.DLL": [
+   "__intrinsic_setjmpex=mw___intrinsic_setjmpex(STUB)"
+  ],
+  "API-MS-WIN-CRT-TIME-L1-1-0.DLL": [
+   "_mkgmtime64=mw__mkgmtime64(STUB)"
+  ],
+  "SHLWAPI.DLL": [
+   "PathIsRelativeA=mw_PathIsRelativeA(STUB)",
+   "ColorHLSToRGB=mw_ColorHLSToRGB(STUB)",
+   "PathFindFileNameW=mw_PathFindFileNameW(STUB)",
+   "PathFindFileNameA=mw_PathFindFileNameA(STUB)",
+   "StrFormatKBSizeW=mw_StrFormatKBSizeW(STUB)",
+   "StrFormatByteSizeW=mw_StrFormatByteSizeW(STUB)",
+   "UrlIsW=mw_UrlIsW(STUB)",
+   "PathIsNetworkPathW=mw_PathIsNetworkPathW(STUB)",
+   "ZoneCheckUrlExW=mw_ZoneCheckUrlExW(STUB)",
+   "PathAppendA=mw_PathAppendA(STUB)",
+   "PathAppendA=mw_PathAppendA(STUB)"
+  ],
+  "USER32.DLL": [
+   "LoadMenuW=mw_LoadMenuW(STUB)",
+   "LoadMenuA=mw_LoadMenuA(STUB)",
+   "LoadImageA=mw_LoadImageA(STUB)",
+   "MoveWindow=mw_MoveWindow(STUB)",
+   "LoadMenuW=mw_LoadMenuW(STUB)",
+   "LoadMenuA=mw_LoadMenuA(STUB)",
+   "LoadImageA=mw_LoadImageA(STUB)",
+   "MoveWindow=mw_MoveWindow(STUB)",
+   "InvalidateRect=mw_InvalidateRect(STUB)",
+   "CopyRect=mw_CopyRect(STUB)",
+   "SetWindowPlacement=mw_SetWindowPlacement(STUB)",
+   "GetScrollInfo=mw_GetScrollInfo(STUB)",
+   "GetTextMetricsW=mw_GetTextMetricsW(STUB)",
+   "GetCapture=mw_GetCapture(STUB)",
+   "SetCapture=mw_SetCapture(STUB)",
+   "ReleaseCapture=mw_ReleaseCapture(STUB)",
+   "ShowCursor=mw_ShowCursor(STUB)",
+   "GetAncestor=mw_GetAncestor(STUB)",
+   "GetScrollInfo=mw_GetScrollInfo(STUB)",
+   "EnumWindows=mw_EnumWindows(STUB)",
+   "PostThreadMessageA=mw_PostThreadMessageA(STUB)",
+   "PostThreadMessageW=mw_PostThreadMessageA(STUB)",
+   "ChangeClipboardChain=mw_ChangeClipboardChain(STUB)",
+   "ShowWindowAsync=mw_ShowWindowAsync(STUB)",
+   "SendMessageTimeoutW=mw_SendMessageTimeoutW(STUB)",
+   "SetLayeredWindowAttributes=mw_SetLayeredWindowAttributes(STUB)",
+   "OemToCharBuffA=mw_OemToCharBuffA(STUB)",
+   "UnregisterDeviceNotification=mw_UnregisterDeviceNotification(STUB)",
+   "RegisterDeviceNotificationW=mw_RegisterDeviceNotificationW(STUB)"
+  ],
+  "COMCTL32.DLL": [
+   "ImageList_GetImageCount=mw_ImageList_GetImageCount(STUB)",
+   "ImageList_GetIconSize=mw_ImageList_GetIconSize(STUB)",
+   "ImageList_SetOverlayImage=mw_ImageList_SetOverlayImage(STUB)",
+   "PropertySheetW=mw_PropertySheetW(STUB)",
+   "CreatePropertySheetPageW=mw_CreatePropertySheetPageW(STUB)",
+   "ImageList_SetIconSize=mw_ImageList_SetIconSize(STUB)",
+   "ImageList_SetIconSize=mw_ImageList_SetIconSize(STUB)"
+  ],
+  "WS2_32.DLL": [
+   "InetPtonW=mw_InetPtonW(STUB)",
+   "GetAddrInfoW=mw_GetAddrInfoW(STUB)"
+  ],
+  "OLE32.DLL": [
+   "OleInitialize=mw_OleInitialize(STUB)",
+   "CoUninitialize=mw_CoUninitialize(STUB)",
+   "OleUninitialize=mw_OleUninitialize(STUB)",
+   "StringFromGUID2=mw_StringFromGUID2(STUB)",
+   "CreateStreamOnHGlobal=mw_CreateStreamOnHGlobal(STUB)",
+   "OleSetClipboard=mw_OleSetClipboard(STUB)",
+   "ReadClassStg=mw_ReadClassStg(STUB)"
+  ],
+  "SHELL32.DLL": [
+   "ShellExecuteExW=mw_ShellExecuteExW(STUB)",
+   "Shell_NotifyIconA=mw_Shell_NotifyIconA(STUB)",
+   "Shell_NotifyIconA=mw_Shell_NotifyIconA(STUB)",
+   "SHChangeNotify=mw_SHChangeNotify(STUB)",
+   "SHGetSpecialFolderLocation=mw_SHGetSpecialFolderLocation(STUB)",
+   "SHGetPathFromIDListA=mw_SHGetPathFromIDListA(STUB)",
+   "SHGetPathFromIDListA=mw_SHGetPathFromIDListA(STUB)",
+   "SHGetSettings=mw_SHGetSettings(STUB)",
+   "ShellAboutW=mw_ShellAboutW(STUB)",
+   "SHRestricted=mw_SHRestricted(STUB)"
+  ],
+  "UXTHEME.DLL": [
+   "ShouldAppsUseDarkMode=mw_ShouldAppsUseDarkMode(STUB)",
+   "AllowDarkModeForWindow=mw_AllowDarkModeForWindow(STUB)",
+   "AllowDarkModeForApp=mw_AllowDarkModeForApp(STUB)",
+   "RefreshImmersiveColorPolicyState=mw_RefreshImmersiveColorPolicyState(STUB)",
+   "GetThemeFont=mw_GetThemeFont(STUB)",
+   "GetThemeSysColor=mw_GetThemeSysColor(STUB)",
+   "GetThemeTextExtent=mw_GetThemeTextExtent(STUB)",
+   "IsThemeBackgroundPartiallyTransparent=mw_IsThemeBackgroundPartiallyTransparent(STUB)"
+  ],
+  "WINSTA.DLL": [
+   "WinStationConnectW=mw_WinStationConnectW(STUB)",
+   "WinStationShadow=mw_WinStationShadow(STUB)"
+  ],
+  "NTDLL.DLL": [
+   "NtOpenKey=mw_NtOpenKey(STUB)",
+   "NtSetInformationProcess=mw_NtSetInformationProcess(STUB)",
+   "NtSuspendProcess=mw_NtSuspendProcess(STUB)",
+   "NtResumeProcess=mw_NtResumeProcess(STUB)",
+   "NtSuspendThread=mw_NtSuspendThread(STUB)",
+   "NtResumeThread=mw_NtResumeThread(STUB)",
+   "NtLoadDriver=mw_NtLoadDriver(STUB)",
+   "NtUnloadDriver=mw_NtUnloadDriver(STUB)",
+   "NtQueryEvent=mw_NtQueryEvent(STUB)",
+   "NtQueryMutant=mw_NtQueryMutant(STUB)",
+   "NtQuerySemaphore=mw_NtQuerySemaphore(STUB)",
+   "NtQuerySection=mw_NtQuerySection(STUB)",
+   "RtlCreateQueryDebugBuffer=mw_RtlCreateQueryDebugBuffer(STUB)",
+   "RtlQueryProcessDebugInformation=mw_RtlQueryProcessDebugInformation(STUB)",
+   "NtShutdownSystem=mw_NtShutdownSystem(STUB)",
+   "NtPowerInformation=mw_NtPowerInformation(STUB)",
+   "NtInitiatePowerAction=mw_NtInitiatePowerAction(STUB)"
+  ],
+  "OLEAUT32.DLL": [
+   "VariantChangeType=mw_VariantChangeType(STUB)"
+  ],
+  "WINSPOOL.DRV": [
+   "ClosePrinter=mw_ClosePrinter(STUB)",
+   "OpenPrinterW=mw_OpenPrinterW(STUB)"
+  ],
+  "NDDEAPI.DLL": [
+   "NDdeGetTrustedShareA=mw_NDdeGetTrustedShareA(STUB)",
+   "NDdeSetTrustedShareA=mw_NDdeSetTrustedShareA(STUB)"
+  ],
+  "IMAGEHLP.DLL": [
+   "SymInitialize=mw_SymInitialize(STUB)",
+   "SymSetOptions=mw_SymSetOptions(STUB)"
+  ],
+  "CRYPT32.DLL": [
+   "CertGetNameStringA=mw_CertGetNameStringA(STUB)"
+  ]
+ }
+}

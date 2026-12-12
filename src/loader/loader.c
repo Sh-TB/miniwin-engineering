@@ -1173,6 +1173,12 @@ static const char* g_known_dlls[] = {
     "mscoree.dll", "kernelbase.dll", "appmodel.dll", "cryptbase.dll",
     "sspicli.dll", "rpcrt4.dll", "uxtheme.dll", "apphelp.dll", "sxs.dll",
     "activeds.dll",
+    /* SW-1611 (SWEEP-118b harvest D1-D3): autoruns/winobj LoadLibrary these
+     * and the disk path answered FILE_NOT_FOUND (module_fail in
+     * application_load_report.json) although the dispatch table already
+     * carries their exports — known-DLL identity fixes the module-fail
+     * class while keeping the table resolution. */
+    "winhttp.dll", "aclui.dll", "atlthunk.dll", "atl.dll", "oledlg.dll",
     /* SW-1250: msvcp140/vcruntime140 dropped from known — LibreOffice's
      * sal3/clucene import ~200 C++ names from the REAL msvcp140.dll sitting
      * beside soffice.bin; the pseudo-handle skipped the SW-1250 disk load
@@ -12776,6 +12782,47 @@ static void mw_reg_seed_windows(void) {
      * because the installer writes it. Seed the empty Setup key (values read
      * back as WinRAR's own defaults on miss; the key existence is what
      * terminates the retry loop). */
+    /* SW-1610 (SWEEP-118b, harvest R1): HKLM\Software\Sysinternals — the
+     * tools read their settings from BOTH hives (listdlls64 seq32-34 err=3
+     * access=00000101 AFTER the main module loaded = GUEST-REAL). Create the
+     * HKLM parent + mirror the EULA markers for the tool set. */
+    {
+        static const char* const si_hklm_tools[] = { "PsList", "Coreinfo", "Autoruns",
+            "ListDLLs", "WinObj", "Autologon", "Process Explorer", "Process Monitor",
+            "RAMMap", "BgInfo", "DiskMon", "ZoomIt", "TcpvCon" };
+        if (mw_RegOpenKeyExW((void*)0x80000002u, (const wchar_t*)mw_seed_w(wsub, MW_REG_PATHN,
+                "SOFTWARE\\Sysinternals"), 0, 0, &hk) != 0) {
+            mw_RegCreateKeyExW((void*)0x80000002u, (const wchar_t*)wsub, 0, NULL, 0, 0, NULL, &hk, NULL);
+        }
+        for (int tmi = 0; tmi < 13; tmi++) {
+            char hlmpath[160];
+            snprintf(hlmpath, sizeof(hlmpath), "SOFTWARE\\Sysinternals\\%s", si_hklm_tools[tmi]);
+            void* hk3 = NULL;
+            if (mw_RegOpenKeyExW((void*)0x80000002u, (const wchar_t*)mw_seed_w(wsub, MW_REG_PATHN, hlmpath),
+                                 0, 0, &hk3) != 0) {
+                if (mw_RegCreateKeyExW((void*)0x80000002u, (const wchar_t*)wsub, 0, NULL, 0, 0, NULL, &hk3, NULL) == 0) {
+                    uint32_t one3 = 1u;
+                    mw_RegSetValueExW(hk3, (const wchar_t*)mw_seed_w(wname, MW_REG_VALN, "EulaAccepted"),
+                                      0, 4u, &one3, sizeof(one3));
+                }
+            }
+        }
+        MW_TRACE("reg seed: HKLM\\Software\\Sysinternals tree seeded (13 tools)");
+    }
+    /* SW-1610 (harvest R3): HKLM\...\CurrentVersion\Server\ServerLevels —
+     * the NT-server capability probe (listdlls64 seq36 GUEST-REAL). Real
+     * values on a workstation: 3.0=1 2.0=1 1.0=1 (REG_DWORD each). */
+    if (mw_RegOpenKeyExW((void*)0x80000002u, (const wchar_t*)mw_seed_w(wsub, MW_REG_PATHN,
+            "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Server\\ServerLevels"),
+            0, 0, &hk) != 0) {
+        if (mw_RegCreateKeyExW((void*)0x80000002u, (const wchar_t*)wsub, 0, NULL, 0, 0, NULL, &hk, NULL) == 0) {
+            uint32_t lvl = 1u;
+            mw_RegSetValueExW(hk, (const wchar_t*)mw_seed_w(wname, MW_REG_VALN, "3.0"), 0, 4u, &lvl, sizeof(lvl));
+            mw_RegSetValueExW(hk, (const wchar_t*)mw_seed_w(wname, MW_REG_VALN, "2.0"), 0, 4u, &lvl, sizeof(lvl));
+            mw_RegSetValueExW(hk, (const wchar_t*)mw_seed_w(wname, MW_REG_VALN, "1.0"), 0, 4u, &lvl, sizeof(lvl));
+            MW_TRACE("reg seed: Server\\ServerLevels 1.0/2.0/3.0=1 seeded");
+        }
+    }
     if (mw_RegOpenKeyExW((void*)0x80000001u, (const wchar_t*)mw_seed_w(wsub, MW_REG_PATHN,
             "Software\\WinRAR\\Setup"), 0, 0, &hk) != 0) {
         if (mw_RegCreateKeyExW((void*)0x80000001u, (const wchar_t*)wsub, 0, NULL, 0, 0, NULL, &hk, NULL) == 0) {
@@ -12797,8 +12844,16 @@ static void mw_reg_seed_windows(void) {
                                                  * census. Same honest state, one step earlier. */
                                                 "Coreinfo", "RAMMap", "Process Explorer", "Process Monitor",
                                                 "Autoruns", "ZoomIt", "DiskMon", "BgInfo", "AdExplorer",
-                                                "AdInsight", "TcpvCon", "Whois" };
-        for (int tsi = 0; tsi < 17; tsi++) {
+                                                "AdInsight", "TcpvCon", "Whois",
+                                                /* SW-1610 (SWEEP-118b harvest):
+                                                 * ListDLLs64/WinObj64/Autologon64
+                                                 * probe their OWN tool keys — the
+                                                 * 17-name list predated them
+                                                 * (registry_failures.txt: seq32-34
+                                                 * GUEST-REAL, access=00000101) */
+                                                "ListDLLs", "WinObj", "Autologon",
+                                                "Desktops", "Procmon" };
+        for (int tsi = 0; tsi < 22; tsi++) {
             char sipath[160];
             snprintf(sipath, sizeof(sipath), "Software\\Sysinternals\\%s", si_tools[tsi]);
             void* hk2 = NULL;
@@ -29114,6 +29169,13 @@ __attribute__((ms_abi)) uint32_t mw_NtQuerySystemInformation(uint32_t cls, void*
      * winternl.h), entry header 232B + 80B per thread. Two-pass contract:
      * NULL/short buffer -> 0xC0000004 + *retlen = needed. */
     if (cls == 5) {
+      /* SW-1604d (SWEEP-118b, L1-decoded): /proc DRIFT between the two
+       * walks produced a half-filled chain whose tail read as garbage
+       * (L1 dump: entry2.next 328->320 rewritten, entry3 = trash) and
+       * ListDLLs' walk jumped to an unmapped address (0x65fa, RBX low-12
+       * bits 0x67F). Attempt loop: on a capacity drift, re-measure and
+       * re-fill instead of emitting a truncated chain. Max 3 attempts. */
+      for (int attempt = 0; attempt < 3; attempt++) {
         uint32_t total = 0;
         /* pass 1: measure */
         DIR* d = opendir("/proc");
@@ -29271,10 +29333,53 @@ __attribute__((ms_abi)) uint32_t mw_NtQuerySystemInformation(uint32_t cls, void*
             written += entry;
         }
         closedir(d2);
+        /* SW-1604d: drift detection — if /proc grew between the measure
+         * and the fill, the emitted chain is truncated; restart instead. */
+        {
+            int drifted = 0;
+            struct dirent* e3;
+            DIR* d3 = opendir("/proc");
+            uint32_t np3 = 0;
+            if (d3) {
+                while ((e3 = readdir(d3)) != NULL) {
+                    const char* q = e3->d_name;
+                    if (q[0] >= '0' && q[0] <= '9') {
+                        int numeric = 1;
+                        for (const char* z = q; *z; z++) if (*z < '0' || *z > '9') { numeric = 0; break; }
+                        if (numeric) np3++;
+                    }
+                }
+                closedir(d3);
+            }
+            if (np3 > np) drifted = 1;
+            if (drifted && attempt < 2) {
+                MW_TRACE("[SPI-DRIFT] procs %u -> %u; attempt %d retry", np, np3, attempt);
+                continue;
+            }
+        }
         if (prev_off) *prev_off = 0; /* final entry: no next */
         if (retlen) *retlen = written;
+        /* SW-1604a (L1): fill-time chain audit — the walk crash at
+         * 0x65fa needs the entry chain's truth AT FILL TIME: first 4
+         * entries, (next,len,buf,pid) fields in hex. */
+        {
+            uint8_t* w = (uint8_t*)buf;
+            uint32_t wi = 0;
+            for (int ei = 0; ei < 4 && wi < written; ei++) {
+                uint32_t nxt = *(uint32_t*)(w + 0);
+                uint16_t ilen = *(uint16_t*)(w + 0x38);
+                uint64_t ibuf = *(uint64_t*)(w + 0x40);
+                uint64_t ipid = *(uint64_t*)(w + 0x50);
+                MW_TRACE("[SPI-ENTRY %d] base=0x%lx next=%u len=%u buf=0x%llx pid=%llu",
+                         ei, (unsigned long)(uintptr_t)w, nxt, ilen,
+                         (unsigned long long)ibuf, (unsigned long long)ipid);
+                if (!nxt) break;
+                w += nxt; wi += nxt;
+            }
+        }
         MW_TRACE("[NT] NtQuerySystemInformation(SystemProcessInformation) -> %u bytes, %u procs", written, np);
         return 0;
+      } /* SW-1604d attempt loop */
     }
     /* SWEEP-039 SW-1102a: SystemHandleInformation (class 64) + SystemExtended-
      * HandleInformation (class 76) — the plane procexp64 builds its whole
@@ -37813,15 +37918,115 @@ __attribute__((ms_abi)) uint32_t mw_NtQuerySemaphore(void* h, uint32_t cls, void
 __attribute__((ms_abi)) uint32_t mw_NtQuerySection(void* h, uint32_t cls, void* buf, uint32_t len, uint32_t* rl) {
     (void)h; (void)cls; (void)buf; (void)len; if (rl) *rl = 0; return MW_NT_NOT_IMPLEMENTED;
 }
+/* SW-1604e (SWEEP-118b, L1-decoded): ListDLLs64's PRIMARY module walk is the
+ * RtlQueryProcessDebugInformation MODULES section (the GetProcAddress trio
+ * RtlQueryProcessDebugInformation/RtlDestroyQueryDebugBuffer precedes its
+ * NtQuerySystemInformation fallback). With a real Modules answer the guest
+ * never re-enters the SPI parse whose in-place rewriting we could not fully
+ * own. RTL_DEBUG_INFORMATION x64: Modules pointer @0x40; RTL_PROCESS_MODULES
+ * = NumberOfModules@0 + RTL_PROCESS_MODULE_INFORMATION[] (Section@0,
+ * MappedBase@8, ImageBase@0x10, ImageSize@0x18, Flags@0x1C, LoadCount@0x20,
+ * OffsetToFileName@0x22, FullPathName[256]@0x24). Module universe = the same
+ * /proc/<pid>/maps exec-mapped files as SW-1603 (evidence-honest). */
 __attribute__((ms_abi)) void* mw_RtlCreateQueryDebugBuffer(uint32_t size, int eventPair) {
-    (void)size; (void)eventPair;
-    return NULL; /* honest: no debug-buffer service */
+    (void)eventPair;
+    uint32_t sz = size ? size : 0x10000u;
+    uint8_t* b = (uint8_t*)calloc(1, sz < 0x10000u ? 0x10000u : sz);
+    if (!b) { mw_SetLastError(8); return NULL; }
+    MW_TRACE("RtlCreateQueryDebugBuffer(%u) = %p", sz, b);
+    return b;
+}
+static uint32_t mw_rqd_pid_of(uint32_t pid) {
+    if (pid == 0 || pid == 0xFFFFFFFFu) return (uint32_t)getpid();
+    char pp[64];
+    snprintf(pp, sizeof(pp), "/proc/%u", pid);
+    struct stat pst;
+    if (stat(pp, &pst) == 0 && S_ISDIR(pst.st_mode)) return pid;
+    return 0;
 }
 __attribute__((ms_abi)) uint32_t mw_RtlQueryProcessDebugInformation(uint32_t pid, uint32_t flags, void* buf) {
-    (void)pid; (void)flags; (void)buf;
-    return MW_NT_NOT_IMPLEMENTED;
+    uint32_t rpid = mw_rqd_pid_of(pid);
+    MW_TRACE("RtlQueryProcessDebugInformation(pid=%u->%u flags=0x%x buf=%p)",
+             pid, rpid, flags, buf);
+    if (!rpid || !buf) return 0xC000000Du; /* STATUS_INVALID_PARAMETER */
+    /* coalesced exec-mapped file list from /proc/<pid>/maps */
+    char maps[64];
+    snprintf(maps, sizeof(maps), "/proc/%u/maps", rpid);
+    FILE* f = fopen(maps, "r");
+    if (!f) return 0xC0000004u; /* STATUS_INFO_LENGTH_MISMATCH-ish honest */
+    /* first pass: count modules */
+    char line[520], prev[440] = {0};
+    uint64_t prev_end = 0, prev_start = 0;
+    uint32_t nmod = 0;
+    while (fgets(line, sizeof(line), f)) {
+        uint64_t st, en; char perms[8] = {0}; char path[440] = {0};
+        if (sscanf(line, "%lx-%lx %7s %*s %*s %*s %439[^\n]", &st, &en, perms, path) < 3) continue;
+        if (!path[0]) continue;
+        if (strcmp(path, prev) == 0 && st == prev_end) { prev_end = en; continue; }
+        if (prev[0]) nmod++;
+        snprintf(prev, sizeof(prev), "%s", path);
+        prev_start = st; prev_end = en;
+    }
+    if (prev[0]) nmod++;
+    fclose(f);
+    /* module-info blob: header (NumberOfModules + pad) + nmod * 280 bytes */
+    size_t blob_sz = 8 + (size_t)nmod * 280;
+    uint8_t* blob = (uint8_t*)calloc(1, blob_sz);
+    if (!blob) return 0xC000009Au; /* STATUS_INSUFFICIENT_RESOURCES */
+    *(uint32_t*)(blob + 0) = nmod;
+    f = fopen(maps, "r");
+    if (!f) { free(blob); return 0xC0000004u; }
+    prev[0] = 0; prev_end = prev_start = 0;
+    uint32_t mi = 0;
+    while (fgets(line, sizeof(line), f) && mi < nmod) {
+        uint64_t st, en; char perms[8] = {0}; char path[440] = {0};
+        if (sscanf(line, "%lx-%lx %7s %*s %*s %*s %439[^\n]", &st, &en, perms, path) < 3) continue;
+        if (!path[0]) continue;
+        if (strcmp(path, prev) == 0 && st == prev_end) { prev_end = en; continue; }
+        if (prev[0]) {
+            uint8_t* m = blob + 8 + (size_t)mi * 280;
+            *(uint64_t*)(m + 0x10) = prev_start;              /* ImageBase */
+            *(uint32_t*)(m + 0x18) = (uint32_t)(prev_end - prev_start); /* ImageSize */
+            *(uint16_t*)(m + 0x20) = 1;                        /* LoadCount */
+            size_t pl = strlen(prev);
+            if (pl > 255) pl = 255;
+            memcpy(m + 0x24, prev, pl);                        /* FullPathName */
+            /* OffsetToFileName = offset of the basename inside FullPathName */
+            const char* sl = strrchr(prev, '/');
+            *(uint16_t*)(m + 0x22) = (uint16_t)(sl ? (sl + 1 - prev) : 0);
+            mi++;
+        }
+        snprintf(prev, sizeof(prev), "%s", path);
+        prev_start = st; prev_end = en;
+    }
+    if (prev[0] && mi < nmod) {
+        uint8_t* m = blob + 8 + (size_t)mi * 280;
+        *(uint64_t*)(m + 0x10) = prev_start;
+        *(uint32_t*)(m + 0x18) = (uint32_t)(prev_end - prev_start);
+        *(uint16_t*)(m + 0x20) = 1;
+        size_t pl = strlen(prev);
+        if (pl > 255) pl = 255;
+        memcpy(m + 0x24, prev, pl);
+        const char* sl = strrchr(prev, '/');
+        *(uint16_t*)(m + 0x22) = (uint16_t)(sl ? (sl + 1 - prev) : 0);
+        mi++;
+    }
+    fclose(f);
+    *(uint32_t*)(blob + 0) = mi;
+    /* publish: Modules pointer @0x40 in RTL_DEBUG_INFORMATION */
+    *(void**)((uint8_t*)buf + 0x40) = blob;
+    *(uint32_t*)((uint8_t*)buf + 0x18) = (uint32_t)blob_sz; /* ViewSize-ish */
+    MW_TRACE("RtlQueryProcessDebugInformation -> %u modules for pid %u", mi, rpid);
+    return 0; /* STATUS_SUCCESS */
 }
-__attribute__((ms_abi)) uint32_t mw_RtlDestroyQueryDebugBuffer(void* buf) { (void)buf; return 0; }
+__attribute__((ms_abi)) uint32_t mw_RtlDestroyQueryDebugBuffer(void* buf) {
+    if (buf) {
+        void* blob = *(void**)((uint8_t*)buf + 0x40);
+        free(blob);
+        free(buf);
+    }
+    return 0;
+}
 /* ---- LSA / token / security tails (procexp64) — typed honest ---- */
 __attribute__((ms_abi)) uint32_t mw_LsaClose(void* h) { (void)h; return 0xC000000Du; /* STATUS_INVALID_HANDLE */ }
 __attribute__((ms_abi)) uint32_t mw_LsaFreeMemory(void* p) { free(p); return 0; }
@@ -53716,6 +53921,7 @@ int main(int argc, char* argv[]) {
         tsa.sa_handler = mw_diag_sigterm_handler;
         sigemptyset(&tsa.sa_mask);
         sigaction(SIGTERM, &tsa, NULL);
+        sigaction(SIGINT, &tsa, NULL); /* SW-1619 (T1): same evidence discipline */
     }
 
     /* Load PE */

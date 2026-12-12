@@ -13,3 +13,4 @@ keys
 mouse
 known	NEW
 note	pure CLI: exercises the REAL K32 process-enum trio (SWEEP-029) + console output; no GUI frames expected
+check	scripts/fc_pslist64.sh

@@ -334,6 +334,29 @@ PYEOF
 
     # 5. status row
     echo -e "$name\t$arch\t$verdict\t$exe_path\t$result_row\tframes=$frames uniq=$uniq diff=$diff\t$known\t$SWEEP" >> plugins/status.tsv
+    # SW-1619 (T6): functional assertion hook — a plugin can carry
+    # `check\t<cmd>` in its manifest; the command receives the run log path
+    # and must exit 0. A failing check appends CHECK-FAIL to the verdict so
+    # an EXIT_OK cannot hide a functionally empty run.
+    local checkcmd
+    checkcmd=$(manifest_get check "$mf" 2>/dev/null || true)
+    if [ -n "$checkcmd" ] && [ -f "$checkcmd" ]; then
+        if ! bash "$checkcmd" "$out" "${RESROOT_EFF}/$(basename "$exe_path")"; then
+            verdict="$verdict CHECK-FAIL"
+            say "   CHECK-FAIL: $checkcmd"
+        else
+            say "   CHECK-OK: $checkcmd"
+        fi
+    fi
+    # SW-1619 (T3): cross-run comparison vs the previous evidence battery
+    # (MINWIN_COMPARE=1; the old dir = the last evidence/sweepNNN copy).
+    if [ "${MINWIN_COMPARE:-0}" = "1" ]; then
+        local prev
+        prev=$(ls -dt "$EV"/../sweep*/ 2>/dev/null | head -1)
+        if [ -n "$prev" ] && [ -f "$prev/$name/sandbox/miniwin-results/$(basename "$exe_path")/application_load_report.json" ]; then
+            python3 -I scripts/compare_runs.py "$prev/$name/sandbox/miniwin-results/$(basename "$exe_path")" "${RESROOT_EFF}/$(basename "$exe_path")" 2>/dev/null | sed 's/^/   CMP: /' || true
+        fi
+    fi
     say "   VERDICT: $verdict (frames=$frames uniq=$uniq)"
 }
 

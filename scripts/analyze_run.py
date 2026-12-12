@@ -43,8 +43,15 @@ def main():
     else:
         out['verdict'] = f'{term} (code {code})'
     # ---- first failure + last success from the event stream ----
-    first_fail = next((e for e in evs if e.get('status') not in ('ok', 'SUCCESS', 'passed', '')
-                       and e.get('err', 0) != 0), None)
+    # SW-1610 (R9): registry probes with access=00000000 are the SEED'S OWN
+    # Open->Create probes (benign, pre-load); only real-access misses count.
+    def _real_fail(e):
+        if e.get('status') in ('ok', 'SUCCESS', 'passed', ''): return False
+        if e.get('err', 0) == 0: return False
+        d = e.get('detail', '')
+        if e.get('cat') == 'registry' and 'access=00000000' in d: return False
+        return True
+    first_fail = next((e for e in evs if _real_fail(e)), None)
     last_ok = next((e for e in reversed(evs) if e.get('status') in ('ok', 'SUCCESS')), None)
     out['first_failure'] = first_fail
     out['last_success'] = last_ok
