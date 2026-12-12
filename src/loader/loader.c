@@ -23986,6 +23986,10 @@ static int mw_gui_pump_getmsg(void* msg, void* hwnd, const char* api) {
     static signed char park_enable = -1;
     if (park_enable < 0) park_enable = getenv("MW_GUI_EVENTS_PARK") ? 1 : 0;
     if (park_enable) {
+        /* SW-1612 (W1): one parked-frame capture — apps whose paint never
+         * flows through the BitBlt/UpdateWindow dump sites (everything,
+         * autologon64) otherwise render with zero frame evidence. */
+        static int park_dumped = -1;
         while (!g_quit_flag) {
             if (g_delivered >= g_budget) {
                 MW_TRACE("[GUI] event budget %d exhausted -> WM_QUIT (park mode)", g_budget);
@@ -23993,6 +23997,10 @@ static int mw_gui_pump_getmsg(void* msg, void* hwnd, const char* api) {
                 break;
             }
             if (mw_gui_next_event(msg, hwnd, 1, api)) return 1;
+            if (park_dumped < 0) {
+                park_dumped = 1;
+                if (g_main_hwnd) mw_surface_dump("park");
+            }
             struct timespec ts = { 0, 20 * 1000 * 1000 }; /* 20ms re-check slice */
             nanosleep(&ts, NULL);
         }

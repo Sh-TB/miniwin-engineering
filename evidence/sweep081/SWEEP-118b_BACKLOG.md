@@ -35,7 +35,7 @@ SW-1610. One line per item; DONE items get a ✓ and the commit hash.
 - [ ] L5  SW-1604e on success: verify the module table renders (real DLL listing = P3.2 goal)
 
 ## BATCH W — WinObj64 frontier (6 items)
-- [ ] W1  SW-1612 frame capture for ALIVE_PUMP apps (compositor snapshot at WM_PAINT even without input)
+- [x] W1  SW-1612 frame capture for ALIVE_PUMP apps ✓ park-time dump: autologon64 frames=0→1 (frame_001.bmp); everything still 0 (its paint path bypasses g_main_hwnd — next decode)
 - [ ] W2  SW-1613 winobj object-namespace enumeration semantics check (native API names)
 - [ ] W3  SW-1613 VirtualQuery traversal region audit post-fix (RegionSize math re-verify)
 - [ ] W4  SW-1613 data-export decode (the SWEEP-117 frontier) with the new diag context
