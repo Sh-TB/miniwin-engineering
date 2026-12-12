@@ -375,3 +375,5 @@ shexview	x64	ALIVE_PUMP_AT_TIMEOUT frames=1	/home/z/my-project/workspace/miniwin
 devmanview	x64	ALIVE_PUMP_AT_TIMEOUT frames=1	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/devmanview.x/DevManView.exe	 rc=124 rc=124 rc=124	frames=1 uniq=1 diff=	NEW	sweep081
 hashmyfiles	x64	ALIVE_PUMP_AT_TIMEOUT frames=1	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/hashmyfiles.x/HashMyFiles.exe	 rc=124 rc=124 rc=124	frames=1 uniq=1 diff=	NEW	sweep081
 notepad2mod	x64	ALIVE_PUMP_AT_TIMEOUT frames=7	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/notepad2mod.portable.x/Notepad2.exe	 rc=124 rc=124 rc=124	frames=7 uniq=6 diff=frame_002.bmp	NEW	sweep081
+autologon64	x64	ALIVE_PUMP_AT_TIMEOUT frames=1	artifacts/sweep116/dl/autologon64.exe	 rc=124 rc=124 rc=124	frames=1 uniq=1 diff=	NEW	sweep081
+everything	x64	ALIVE_PUMP_AT_TIMEOUT frames=0	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/everything.x/everything.exe	 rc=124 rc=124 rc=124	frames=0 uniq=0 diff=	NEW	sweep081
