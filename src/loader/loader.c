@@ -3945,6 +3945,20 @@ static int seh_dispatch_exception(void) {
             /* Read parent return address from [establisher_frame] */
             uint64_t parent_rip = *(uint64_t*)(uintptr_t)est_frame;
             uint64_t parent_rva = parent_rip - img_base;
+            /* SW-1621 (SWEEP-119): STACK-BASE GUARD — the Ps* family (psinfo/
+             * pskill/psservice/…, statically-linked common code) raises an
+             * exception whose unwind reaches the startup-thunk frame; the
+             * parent RIP there is a wild value (observed 0x2008149, below the
+             * image base) and following it crashed the dispatcher. Real NT
+             * stops the walk at the process-start frame. Guard: once the
+             * parent RIP leaves the guest image, the guest cannot handle it
+             * — stop cleanly with NOT_HANDLED instead of dereferencing trash. */
+            if (parent_rip < img_base || parent_rva > g_image_size) {
+                MW_TRACE("[DISPATCH] parent RIP=0x%lx outside guest image "
+                         "(walk reached the process-start boundary) — stopping",
+                         parent_rip);
+                goto stop_walk_unhandled;
+            }
             MW_TRACE("[DISPATCH] Frame[%d]: parent RIP=0x%lx RVA=0x%lx",
                      frame, parent_rip, parent_rva);
             *(uint64_t*)(ctx + CTX_Rip) = parent_rip;
@@ -3958,6 +3972,7 @@ static int seh_dispatch_exception(void) {
         break;
     }
 
+stop_walk_unhandled:
     MW_TRACE("[DISPATCH] No handler handled the exception");
     if (g_trace_log) fflush(g_trace_log);
     fflush(stderr);
