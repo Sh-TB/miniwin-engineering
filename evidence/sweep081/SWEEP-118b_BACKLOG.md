@@ -252,3 +252,22 @@ tools with their prerequisites at scale; sha256-pinned, never invented.
   (7120 RUNTIME_FUNCTIONs); MFC app — TLS-callback/entry stage, trace buffer
   lost at fault. Requires trace flush hardening (fsync before entry) to
   decode — backlog item SW-1623.
+
+
+## SWEEP-122: SW-1624 REAL font engine — the 10-day font blocker SOLVED (2026-12-13)
+Root cause of the empty-frame (کادر) class: old EnumFont* stubs enumerated ONE
+canned "Raster" font and the engine had only an 8x8 dot face. Real Windows loads
+fonts from C:\Windows\Fonts via GDI. Fix: FreeType 26.2.20 (-lfreetype) — 3 real
+TTF faces (DejaVu Sans/Mono, Noto Sans SC) mapped from common Windows family
+names; LOGFONTW/A parsed in CreateFontIndirectW/A (face@28, height@0);
+SelectObject applies face+height; TextOutA/W + ExtTextOut* render REAL glyphs
+(alpha-blended, real advance/baseline/TA_* alignment); real
+GetTextExtentPoint32W/A + GetTextMetricsW; REAL enumeration
+(EnumFontFamiliesExW/W/A + EnumFontsW = 13 real families via mw_call_cb4;
+old 'Raster' stubs deleted). MEASURED: bginfo64 1 static frame -> 3 frames
+uniq=2 with READABLE text (Add/Custom/Background/Position/Desktops/Preview/
+Apply/OK/Cancel) — first real text rendering in project history. disk2vhd64:
+titlebar readable but license client area still blank => NEXT base item
+SW-1625: common-controls CONTENT painting (static/richedit/listview item
+text) — controls currently paint frames only, their text payload never
+reaches TextOut.
