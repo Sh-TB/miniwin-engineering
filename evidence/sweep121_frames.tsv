@@ -12,3 +12,4 @@ rammap64 => ALIVE_PUMP_AT_TIMEOUT frames=6 (frames=6 uniq=4) frames=6
 vmmap64 => ALIVE_PUMP_AT_TIMEOUT frames=2 (frames=2 uniq=1) frames=2
 adexplorer64 => ALIVE_PUMP_AT_TIMEOUT frames=2 (frames=2 uniq=1) frames=2
 disk2vhd64 => ALIVE_PUMP_AT_TIMEOUT frames=1 (frames=1 uniq=1) frames=1
+winlister => ALIVE_PUMP_AT_TIMEOUT frames=2 (frames=2 uniq=1) frames=0
