@@ -1,0 +1,15 @@
+name	clockres64
+arch	x64
+desc	clockres64 (SWEEP-119 batch portable, sysi-cli)
+source_url	https://live.sysinternals.com/clockres64.exe
+source_sha256	b594b8b9e5d6a706a33ae2e4c7b37c5aafee9bef0b3e156205f65ecdaab94fcd
+artifact	artifacts/portable/dl/clockres64.exe
+unpack	none
+exe	artifacts/portable/dl/clockres64.exe
+args	
+runs	3
+timeout	75
+keys	
+mouse	
+known	NEW
+note	single exe sha=b594b8b9e5d6a706

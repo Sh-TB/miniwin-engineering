@@ -1,0 +1,15 @@
+name	psservice64
+arch	x64
+desc	psservice64 (SWEEP-119 batch portable, sysi-cli)
+source_url	https://live.sysinternals.com/psservice64.exe
+source_sha256	554f523914cdbaed8b17527170502199c185bd69a41c81102c50dbb0e5e5a78d
+artifact	artifacts/portable/dl/psservice64.exe
+unpack	none
+exe	artifacts/portable/dl/psservice64.exe
+args	
+runs	3
+timeout	75
+keys	
+mouse	
+known	NEW
+note	single exe sha=554f523914cdbaed

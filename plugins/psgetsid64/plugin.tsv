@@ -1,0 +1,15 @@
+name	psgetsid64
+arch	x64
+desc	psgetsid64 (SWEEP-119 batch portable, sysi-cli)
+source_url	https://live.sysinternals.com/psgetsid64.exe
+source_sha256	128688b1a77c67ba05b1cfd967ec5f2ab95e1c46a28468e6a0ef028ecd2017be
+artifact	artifacts/portable/dl/psgetsid64.exe
+unpack	none
+exe	artifacts/portable/dl/psgetsid64.exe
+args	
+runs	3
+timeout	75
+keys	
+mouse	
+known	NEW
+note	single exe sha=128688b1a77c67ba

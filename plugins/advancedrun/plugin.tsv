@@ -1,0 +1,15 @@
+name	advancedrun
+arch	x64
+desc	advancedrun (SWEEP-119 batch portable, nir-zip)
+source_url	https://www.nirsoft.net/utils/advancedrun.zip
+source_sha256	b2c65aa6e71b0f154c5f3a8b884582779d716ff2c03d6cdca9e157f0fe397c9c
+artifact	artifacts/portable/dl/advancedrun.raw
+unpack	zip
+exe	AdvancedRun.exe
+args	
+runs	3
+timeout	90
+keys	37,38,39,40,13
+mouse	150,150
+known	NEW
+note	zip: advancedrun.zip; main exe AdvancedRun.exe sha=dfe303b38ff03d78

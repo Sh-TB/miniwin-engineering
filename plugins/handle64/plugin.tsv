@@ -1,0 +1,15 @@
+name	handle64
+arch	x64
+desc	handle64 (SWEEP-119 batch portable, sysi-cli)
+source_url	https://live.sysinternals.com/handle64.exe
+source_sha256	24bafcc570cc9bbb6b6e6652a57a519e0464e3996891aaba6f55299cce20b04f
+artifact	artifacts/portable/dl/handle64.exe
+unpack	none
+exe	artifacts/portable/dl/handle64.exe
+args	
+runs	3
+timeout	75
+keys	
+mouse	
+known	NEW
+note	single exe sha=24bafcc570cc9bbb

@@ -1,0 +1,15 @@
+name	streams64
+arch	x64
+desc	streams64 (SWEEP-119 batch portable, sysi-cli)
+source_url	https://live.sysinternals.com/streams64.exe
+source_sha256	a13aa55769afb4be2a4e37b7038c20ef2a51b0459f5831c1340dcb13a4d138ec
+artifact	artifacts/portable/dl/streams64.exe
+unpack	none
+exe	artifacts/portable/dl/streams64.exe
+args	
+runs	3
+timeout	75
+keys	
+mouse	
+known	NEW
+note	single exe sha=a13aa55769afb4be

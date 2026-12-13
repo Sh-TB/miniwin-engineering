@@ -1,0 +1,15 @@
+name	pspasswd64
+arch	x64
+desc	pspasswd64 (SWEEP-119 batch portable, sysi-cli)
+source_url	https://live.sysinternals.com/pspasswd64.exe
+source_sha256	8d950068f46a04e77ad6637c680cccf5d703a1828fbd6bdca513268af4f2170f
+artifact	artifacts/portable/dl/pspasswd64.exe
+unpack	none
+exe	artifacts/portable/dl/pspasswd64.exe
+args	
+runs	3
+timeout	75
+keys	
+mouse	
+known	NEW
+note	single exe sha=8d950068f46a04e7

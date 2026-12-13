@@ -1,0 +1,15 @@
+name	movefile64
+arch	x64
+desc	movefile64 (SWEEP-119 batch portable, sysi-cli)
+source_url	https://live.sysinternals.com/movefile64.exe
+source_sha256	beba5a12b0c1a941baa1427656fc1da9a2674dbd6c336b0870c960e65c43a87e
+artifact	artifacts/portable/dl/movefile64.exe
+unpack	none
+exe	artifacts/portable/dl/movefile64.exe
+args	
+runs	3
+timeout	75
+keys	
+mouse	
+known	NEW
+note	single exe sha=beba5a12b0c1a941

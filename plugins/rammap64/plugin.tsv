@@ -1,0 +1,15 @@
+name	rammap64
+arch	x64
+desc	rammap64 (SWEEP-119 batch portable, sysi-gui)
+source_url	https://live.sysinternals.com/rammap64.exe
+source_sha256	75cc24d4c0957995d56799e1a3118c3f074a5d920a1a796b0a81ce33dfd02b2f
+artifact	artifacts/portable/dl/rammap64.exe
+unpack	none
+exe	artifacts/portable/dl/rammap64.exe
+args	
+runs	3
+timeout	90
+keys	37,38,39,40,13
+mouse	150,150
+known	NEW
+note	single exe sha=75cc24d4c0957995

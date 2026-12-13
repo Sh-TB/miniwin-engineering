@@ -1,0 +1,15 @@
+name	whatinstartup
+arch	x64
+desc	whatinstartup (SWEEP-119 batch portable, nir-zip)
+source_url	https://www.nirsoft.net/utils/whatinstartup.zip
+source_sha256	71241fb3d34661002d94cd0076216245182799894fbe0d43266a039f70115641
+artifact	artifacts/portable/dl/whatinstartup.raw
+unpack	zip
+exe	WhatInStartup.exe
+args	
+runs	3
+timeout	90
+keys	37,38,39,40,13
+mouse	150,150
+known	NEW
+note	zip: whatinstartup.zip; main exe WhatInStartup.exe sha=7d8e7090d53098f0

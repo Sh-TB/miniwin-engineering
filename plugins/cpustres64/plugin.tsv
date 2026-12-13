@@ -1,0 +1,15 @@
+name	cpustres64
+arch	x64
+desc	cpustres64 (SWEEP-119 batch portable, sysi-gui)
+source_url	https://live.sysinternals.com/cpustres64.exe
+source_sha256	85eab30be67a554ccda5e708d6820b84b74afc9d4da517bd471d95cab23380d6
+artifact	artifacts/portable/dl/cpustres64.exe
+unpack	none
+exe	artifacts/portable/dl/cpustres64.exe
+args	
+runs	3
+timeout	90
+keys	37,38,39,40,13
+mouse	150,150
+known	NEW
+note	single exe sha=85eab30be67a554c

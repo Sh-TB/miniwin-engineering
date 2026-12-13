@@ -1,0 +1,15 @@
+name	psshutdown64
+arch	x64
+desc	psshutdown64 (SWEEP-119 batch portable, sysi-cli)
+source_url	https://live.sysinternals.com/psshutdown64.exe
+source_sha256	ca89e7c498f09477d51c91fc10bfedfff4b4bc4cb9431df957efa042c75cb638
+artifact	artifacts/portable/dl/psshutdown64.exe
+unpack	none
+exe	artifacts/portable/dl/psshutdown64.exe
+args	
+runs	3
+timeout	75
+keys	
+mouse	
+known	NEW
+note	single exe sha=ca89e7c498f09477

@@ -1,0 +1,15 @@
+name	netresview
+arch	x64
+desc	netresview (SWEEP-119 batch portable, nir-zip)
+source_url	https://www.nirsoft.net/utils/netresview.zip
+source_sha256	84ce97effb45314d315ab221482ccbf7237f6942f0c4fac0d3b52fec22c28c15
+artifact	artifacts/portable/dl/netresview.raw
+unpack	zip
+exe	NetResView.exe
+args	
+runs	3
+timeout	90
+keys	37,38,39,40,13
+mouse	150,150
+known	NEW
+note	zip: netresview.zip; main exe NetResView.exe sha=83f0352c14fa62ae

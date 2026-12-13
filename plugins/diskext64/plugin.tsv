@@ -1,0 +1,15 @@
+name	diskext64
+arch	x64
+desc	diskext64 (SWEEP-119 batch portable, sysi-cli)
+source_url	https://live.sysinternals.com/diskext64.exe
+source_sha256	f916c910116a497d80b443a11a10c4ec12ddfe060f29912e3c913b36fe7c4f2c
+artifact	artifacts/portable/dl/diskext64.exe
+unpack	none
+exe	artifacts/portable/dl/diskext64.exe
+args	
+runs	3
+timeout	75
+keys	
+mouse	
+known	NEW
+note	single exe sha=f916c910116a497d

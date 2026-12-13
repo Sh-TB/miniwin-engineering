@@ -377,3 +377,11 @@ hashmyfiles	x64	ALIVE_PUMP_AT_TIMEOUT frames=1	/home/z/my-project/workspace/mini
 notepad2mod	x64	ALIVE_PUMP_AT_TIMEOUT frames=7	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/notepad2mod.portable.x/Notepad2.exe	 rc=124 rc=124 rc=124	frames=7 uniq=6 diff=frame_002.bmp	NEW	sweep081
 autologon64	x64	ALIVE_PUMP_AT_TIMEOUT frames=1	artifacts/sweep116/dl/autologon64.exe	 rc=124 rc=124 rc=124	frames=1 uniq=1 diff=	NEW	sweep081
 everything	x64	ALIVE_PUMP_AT_TIMEOUT frames=0	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/everything.x/everything.exe	 rc=124 rc=124 rc=124	frames=0 uniq=0 diff=	NEW	sweep081
+accesschk64	x64	EXIT rc=1 frames=0	artifacts/portable/dl/accesschk64.exe	 rc=1 rc=1 rc=1	frames=0 uniq=0 diff=	NEW	sweep081
+accessenum	x64	EXIT rc=1 frames=0	artifacts/portable/dl/accessenum.exe	 rc=1 rc=1 rc=1	frames=0 uniq=0 diff=	NEW	sweep081
+adrestore	x64	EXIT rc=1 frames=0	artifacts/portable/dl/adrestore.exe	 rc=1 rc=1 rc=1	frames=0 uniq=0 diff=	NEW	sweep081
+clockres64	x64	FRONTIER_SW crash=1 undecoded steps=?	artifacts/portable/dl/clockres64.exe	 rc=139 rc=139 rc=139	frames=0 uniq=0 diff=	NEW	sweep081
+contig64	x64	EXIT rc=255 frames=0	artifacts/portable/dl/contig64.exe	 rc=255 rc=255 rc=255	frames=0 uniq=0 diff=	NEW	sweep081
+diskext64	x64	EXIT rc=255 frames=0	artifacts/portable/dl/diskext64.exe	 rc=255 rc=255 rc=255	frames=0 uniq=0 diff=	NEW	sweep081
+du64	x64	EXIT rc=255 frames=0	artifacts/portable/dl/du64.exe	 rc=255 rc=255 rc=255	frames=0 uniq=0 diff=	NEW	sweep081
+efsdump64	x64	EXIT rc=1 frames=0	artifacts/portable/dl/efsdump64.retry	 rc=1 rc=1 rc=1	frames=0 uniq=0 diff=	NEW	sweep081

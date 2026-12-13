@@ -1,0 +1,15 @@
+name	psexec64
+arch	x64
+desc	psexec64 (SWEEP-119 batch portable, sysi-cli)
+source_url	https://live.sysinternals.com/psexec64.exe
+source_sha256	8f63a763f6d71fa88bf0cceefe647ab5724836db9b9402f8ecdb0d21741a5bfd
+artifact	artifacts/portable/dl/psexec64.exe
+unpack	none
+exe	artifacts/portable/dl/psexec64.exe
+args	
+runs	3
+timeout	75
+keys	
+mouse	
+known	NEW
+note	single exe sha=8f63a763f6d71fa8

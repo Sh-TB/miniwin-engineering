@@ -1,0 +1,15 @@
+name	volumeid64
+arch	x64
+desc	volumeid64 (SWEEP-119 batch portable, sysi-cli)
+source_url	https://live.sysinternals.com/volumeid64.exe
+source_sha256	fb0d02ea26bb1e5df5a07147931caf1ae3d7d1d9b4d83f168b678e7f3a1c0ecd
+artifact	artifacts/portable/dl/volumeid64.exe
+unpack	none
+exe	artifacts/portable/dl/volumeid64.exe
+args	
+runs	3
+timeout	75
+keys	
+mouse	
+known	NEW
+note	single exe sha=fb0d02ea26bb1e5d

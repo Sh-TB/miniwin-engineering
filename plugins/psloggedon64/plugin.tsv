@@ -1,0 +1,15 @@
+name	psloggedon64
+arch	x64
+desc	psloggedon64 (SWEEP-119 batch portable, sysi-cli)
+source_url	https://live.sysinternals.com/psloggedon64.exe
+source_sha256	fdadb6e15c52c41a31e3c22659dd490d5b616e017d1b1aa6070008ce09ed27ea
+artifact	artifacts/portable/dl/psloggedon64.exe
+unpack	none
+exe	artifacts/portable/dl/psloggedon64.exe
+args	
+runs	3
+timeout	75
+keys	
+mouse	
+known	NEW
+note	single exe sha=fdadb6e15c52c41a

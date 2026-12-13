@@ -1,0 +1,15 @@
+name	strings64
+arch	x64
+desc	strings64 (SWEEP-119 batch portable, sysi-cli)
+source_url	https://live.sysinternals.com/strings64.exe
+source_sha256	05dbb43499bcff44424c7ac2d987ea9e9742cd90afe360e84ba0bccade17f71b
+artifact	artifacts/portable/dl/strings64.exe
+unpack	none
+exe	artifacts/portable/dl/strings64.exe
+args	
+runs	3
+timeout	75
+keys	
+mouse	
+known	NEW
+note	single exe sha=05dbb43499bcff44

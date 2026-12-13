@@ -1,0 +1,15 @@
+name	sync64
+arch	x64
+desc	sync64 (SWEEP-119 batch portable, sysi-cli)
+source_url	https://live.sysinternals.com/sync64.exe
+source_sha256	27038cb10080d92915c08d08f3ec37a85bed87bdb05d47b90425917b00f4654f
+artifact	artifacts/portable/dl/sync64.exe
+unpack	none
+exe	artifacts/portable/dl/sync64.exe
+args	
+runs	3
+timeout	75
+keys	
+mouse	
+known	NEW
+note	single exe sha=27038cb10080d929

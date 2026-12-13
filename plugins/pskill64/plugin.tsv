@@ -1,0 +1,15 @@
+name	pskill64
+arch	x64
+desc	pskill64 (SWEEP-119 batch portable, sysi-cli)
+source_url	https://live.sysinternals.com/pskill64.exe
+source_sha256	803c1027e7810eeedb6434b08709052ba784404e8b4e189f3518a9c5d1829d16
+artifact	artifacts/portable/dl/pskill64.exe
+unpack	none
+exe	artifacts/portable/dl/pskill64.exe
+args	
+runs	3
+timeout	75
+keys	
+mouse	
+known	NEW
+note	single exe sha=803c1027e7810eee

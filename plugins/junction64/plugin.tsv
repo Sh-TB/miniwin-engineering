@@ -1,0 +1,15 @@
+name	junction64
+arch	x64
+desc	junction64 (SWEEP-119 batch portable, sysi-cli)
+source_url	https://live.sysinternals.com/junction64.exe
+source_sha256	b81eed7d15146cc921f0bf410ba3d859751cf7ca1e07b5f187d0b6fc29faa0bf
+artifact	artifacts/portable/dl/junction64.exe
+unpack	none
+exe	artifacts/portable/dl/junction64.exe
+args	
+runs	3
+timeout	75
+keys	
+mouse	
+known	NEW
+note	single exe sha=b81eed7d15146cc9

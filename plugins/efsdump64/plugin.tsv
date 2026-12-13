@@ -1,0 +1,15 @@
+name	efsdump64
+arch	x64
+desc	efsdump64 (SWEEP-119 batch portable retry)
+source_url	https://live.sysinternals.com/efsdump.exe
+source_sha256	b78823c9c7a52b043f5fa6de376df685d6d8308c89973b667792987953ce3191
+artifact	artifacts/portable/dl/efsdump64.retry
+unpack	none
+exe	artifacts/portable/dl/efsdump64.retry
+args	
+runs	3
+timeout	75
+keys	
+mouse	
+known	NEW
+note	retry single exe sha=b78823c9c7a52b04

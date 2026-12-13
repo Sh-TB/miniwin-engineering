@@ -1,0 +1,15 @@
+name	disk2vhd64
+arch	x64
+desc	disk2vhd64 (SWEEP-119 batch portable, sysi-gui)
+source_url	https://live.sysinternals.com/disk2vhd64.exe
+source_sha256	029a261ae3aeab1f8e8eadaa8d2109ee38729936ad44b03eff8f16f075a3d97a
+artifact	artifacts/portable/dl/disk2vhd64.exe
+unpack	none
+exe	artifacts/portable/dl/disk2vhd64.exe
+args	
+runs	3
+timeout	90
+keys	37,38,39,40,13
+mouse	150,150
+known	NEW
+note	single exe sha=029a261ae3aeab1f

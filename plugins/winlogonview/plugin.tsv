@@ -1,0 +1,15 @@
+name	winlogonview
+arch	x64
+desc	winlogonview (SWEEP-119 batch portable retry)
+source_url	https://www.nirsoft.net/utils/winlogonview.zip
+source_sha256	e680236347a5c63b25a0ea6f745e0bcb5529fd9939753c3c099ccb9d5b549c8d
+artifact	artifacts/portable/dl/winlogonview.retry
+unpack	zip
+exe	WinLogOnView.exe
+args	
+runs	3
+timeout	90
+keys	37,38,39,40,13
+mouse	150,150
+known	NEW
+note	retry zip main=WinLogOnView.exe sha=f2f89b701f304467

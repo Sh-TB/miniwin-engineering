@@ -1,0 +1,15 @@
+name	adrestore
+arch	x64
+desc	adrestore (SWEEP-119 batch portable, sysi-cli)
+source_url	https://live.sysinternals.com/adrestore.exe
+source_sha256	903caf518c94a78b21b9a8d53920bc3a2a21b223ea5929ebc790eff2e23c843e
+artifact	artifacts/portable/dl/adrestore.exe
+unpack	none
+exe	artifacts/portable/dl/adrestore.exe
+args	
+runs	3
+timeout	75
+keys	
+mouse	
+known	NEW
+note	single exe sha=903caf518c94a78b

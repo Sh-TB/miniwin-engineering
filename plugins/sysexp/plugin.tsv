@@ -1,0 +1,15 @@
+name	sysexp
+arch	x64
+desc	sysexp (SWEEP-119 batch portable, nir-zip)
+source_url	https://www.nirsoft.net/utils/sysexp-x64.zip
+source_sha256	cd808bccb6388b38b9e5a7f1eec92ff8fe90cc23683d8fa98fe19e5132c62e54
+artifact	artifacts/portable/dl/sysexp.raw
+unpack	zip
+exe	sysexp.exe
+args	
+runs	3
+timeout	90
+keys	37,38,39,40,13
+mouse	150,150
+known	NEW
+note	zip: sysexp-x64.zip; main exe sysexp.exe sha=ba0d713bfe319df6

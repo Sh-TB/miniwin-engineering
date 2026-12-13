@@ -1,0 +1,15 @@
+name	hex2dec64
+arch	x64
+desc	hex2dec64 (SWEEP-119 batch portable, sysi-cli)
+source_url	https://live.sysinternals.com/hex2dec64.exe
+source_sha256	786d92b9457a1122dec26bcd4354e79af03eb7678a00d4dd930c32662a7d7209
+artifact	artifacts/portable/dl/hex2dec64.exe
+unpack	none
+exe	artifacts/portable/dl/hex2dec64.exe
+args	
+runs	3
+timeout	75
+keys	
+mouse	
+known	NEW
+note	single exe sha=786d92b9457a1122
