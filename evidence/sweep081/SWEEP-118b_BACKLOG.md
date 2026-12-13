@@ -201,3 +201,23 @@ SW-1610. One line per item; DONE items get a ✓ and the commit hash.
 
 Next high-value: W1 frame capture for the two frames=0 pump-alive apps;
 A2-A5 autoruns GUI; I2 IDM wizard progression.
+
+
+## SWEEP-119: 68-tool portable batch (2026-12-13, commit 8bd36ef/54a840d)
+User directive executed: drop the 1-2-per-round cap; register REAL portable
+tools with their prerequisites at scale; sha256-pinned, never invented.
+- HAVE 68 new plugins (plugins/ 38 -> 105): 53 Sysinternals single-exe
+  (live.sysinternals.com) + 15 NirSoft zips + 4 retry-alt-name. 25 MISS
+  dropped honestly (github latest-API rate-limit, mirror redirects).
+- Battery results (evidence/portable_battery_results.tsv): 3 PASS_LAUNCH_RENDER
+  (bginfo64 rc=0, desktops64, volumouse), 9 clean EXIT rc=0 (movefile64,
+  pipelist64, testlimit64, bulkfilechanger, dnsquerysniffer,
+  networktrafficview, regscanner, searchmyfiles, sysexp), rc=255 usage-path
+  family, 15 FRONTIER_SW crashes.
+- **SW-1621 (the batch's big bug)**: Ps*-family shared crash decoded — the
+  SEH dispatcher followed the unwind past the startup-thunk frame and
+  dereferenced a wild parent RIP (0x2008149, below the image base). Fix =
+  stack-base guard stopping cleanly at the guest-image boundary. Measured
+  cures: clockres64 -> EXIT rc=0; psinfo64/pskill64 -> EXIT rc=255 usage;
+  vmmap64 -> ALIVE_PUMP 2 frames; rammap64 -> ALIVE_PUMP 6 frames.
+  G1 PIN 12/12 (evidence/master/g1/20261213_045544).

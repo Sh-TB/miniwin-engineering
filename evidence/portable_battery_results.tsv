@@ -69,3 +69,13 @@ whatinstartup	EXIT rc=1 frames=0 (frames=0 uniq=0)
 winlogonview	EXIT rc=1 frames=0 (frames=0 uniq=0)
 wirelessnetview	EXIT rc=1 frames=0 (frames=0 uniq=0)
 == DONE
+psgetsid64 => EXIT rc=255 frames=0 (frames=0 uniq=0)
+psfile64 => EXIT rc=0 frames=0 (frames=0 uniq=0)
+psloggedon64 => EXIT rc=0 frames=0 (frames=0 uniq=0)
+psloglist64 => EXIT rc=0 frames=0 (frames=0 uniq=0)
+psservice64 => EXIT rc=0 frames=0 (frames=0 uniq=0)
+pssuspend64 => EXIT rc=255 frames=0 (frames=0 uniq=0)
+sync64 => EXIT rc=0 frames=0 (frames=0 uniq=0)
+adexplorer64 => ALIVE_PUMP_AT_TIMEOUT frames=2 (frames=2 uniq=1)
+cpustres64 => FRONTIER_SW crash=1 undecoded steps=? (frames=0 uniq
+disk2vhd64 => ALIVE_PUMP_AT_TIMEOUT frames=1 (frames=1 uniq=1)
