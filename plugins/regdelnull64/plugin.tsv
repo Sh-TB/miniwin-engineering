@@ -6,7 +6,7 @@ source_sha256	fd7915524541086e3573bf80e20da0125995d9ff45a001a9f6d23b397ff41231
 artifact	artifacts/portable/dl/regdelnull64.exe
 unpack	none
 exe	artifacts/portable/dl/regdelnull64.exe
-args	
+args	-nobanner HKCU
 runs	3
 timeout	75
 keys	

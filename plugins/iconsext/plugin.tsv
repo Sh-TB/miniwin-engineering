@@ -1,0 +1,15 @@
+name	iconsext
+arch	x64
+desc	iconsext (SWEEP-120 batch#2 portable)
+source_url	https://www.nirsoft.net/utils/iconsext.zip
+source_sha256	97582531dd0176e312f3a8b101e50d02224970aec5030f0e0ff2ac767f572981
+artifact	artifacts/portable/dl/iconsext.b2
+unpack	zip
+exe	iconsext.exe
+args	
+runs	3
+timeout	90
+keys	37,38,39,40,13
+mouse	150,150
+known	NEW
+note	batch2 zip main=iconsext.exe sha=e22afd680ce7b8f2

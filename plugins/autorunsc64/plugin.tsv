@@ -1,0 +1,15 @@
+name	autorunsc64
+arch	x64
+desc	autorunsc64 (SWEEP-120 batch#2 portable)
+source_url	https://live.sysinternals.com/autorunsc64.exe
+source_sha256	04d022acdabfed65b79e52b92ffb95055901a708332fc24182180ee814f2fc33
+artifact	artifacts/portable/dl/autorunsc64.b2
+unpack	none
+exe	artifacts/portable/dl/autorunsc64.b2
+args	
+runs	3
+timeout	75
+keys	
+mouse	
+known	NEW
+note	batch2 single exe sha=04d022acdabfed65

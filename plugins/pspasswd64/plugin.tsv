@@ -6,7 +6,7 @@ source_sha256	8d950068f46a04e77ad6637c680cccf5d703a1828fbd6bdca513268af4f2170f
 artifact	artifacts/portable/dl/pspasswd64.exe
 unpack	none
 exe	artifacts/portable/dl/pspasswd64.exe
-args	
+args	-nobanner
 runs	3
 timeout	75
 keys	

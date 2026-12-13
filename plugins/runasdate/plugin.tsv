@@ -1,0 +1,15 @@
+name	runasdate
+arch	x64
+desc	runasdate (SWEEP-120 batch#2 portable)
+source_url	https://www.nirsoft.net/utils/runasdate-x64.zip
+source_sha256	647ea1883269a8478a4c84cd33f4b8a6f1dab0aa2bf3703e7f344827fc8a3d9e
+artifact	artifacts/portable/dl/runasdate.b2
+unpack	zip
+exe	RunAsDate.exe
+args	
+runs	3
+timeout	90
+keys	37,38,39,40,13
+mouse	150,150
+known	NEW
+note	batch2 zip main=RunAsDate.exe sha=0a6696db24b9f6b6

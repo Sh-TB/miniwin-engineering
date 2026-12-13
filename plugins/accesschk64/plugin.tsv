@@ -6,7 +6,7 @@ source_sha256	843b6b1d275946f2c4569169c10c50eec0968c4b2f0bed68c50e79f828fab9f3
 artifact	artifacts/portable/dl/accesschk64.exe
 unpack	none
 exe	artifacts/portable/dl/accesschk64.exe
-args	
+args	-nobanner
 runs	3
 timeout	75
 keys	

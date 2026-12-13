@@ -6,7 +6,7 @@ source_sha256	128688b1a77c67ba05b1cfd967ec5f2ab95e1c46a28468e6a0ef028ecd2017be
 artifact	artifacts/portable/dl/psgetsid64.exe
 unpack	none
 exe	artifacts/portable/dl/psgetsid64.exe
-args	
+args	-nobanner
 runs	3
 timeout	75
 keys	

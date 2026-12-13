@@ -1,0 +1,32 @@
+{
+ "have": [
+  "procdump64",
+  "procexp64",
+  "autorunsc64",
+  "procmon64",
+  "diskusage64",
+  "filetypesman",
+  "iconsext",
+  "specialfoldersview",
+  "winlister",
+  "runasdate",
+  "regfileexport",
+  "regdllview",
+  "installedcodec",
+  "usblogview",
+  "qdir"
+ ],
+ "miss": [
+  "procfeat",
+  "wol",
+  "networkcountersview",
+  "openedfilesview",
+  "treesizefree",
+  "simplewall",
+  "memreduct",
+  "systeminformer",
+  "winmerge",
+  "doublecmd",
+  "licecap"
+ ]
+}

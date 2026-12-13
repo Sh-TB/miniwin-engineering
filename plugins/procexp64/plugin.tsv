@@ -1,0 +1,15 @@
+name	procexp64
+arch	x64
+desc	procexp64 (SWEEP-120 batch#2 portable)
+source_url	https://live.sysinternals.com/procexp64.exe
+source_sha256	d5a3d8ed5ef2f50920cc36ce53c722c1cdfe25860223d4cfd8a03a081d0455ff
+artifact	artifacts/portable/dl/procexp64.b2
+unpack	none
+exe	artifacts/portable/dl/procexp64.b2
+args	
+runs	3
+timeout	75
+keys	
+mouse	
+known	NEW
+note	batch2 single exe sha=d5a3d8ed5ef2f509

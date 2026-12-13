@@ -6,7 +6,7 @@ source_sha256	09f76ced3e479fbfbbddb7cbe002c32011eda9f8cb7d60d8a3aa04b51cff3ffa
 artifact	artifacts/portable/dl/pssuspend64.exe
 unpack	none
 exe	artifacts/portable/dl/pssuspend64.exe
-args	
+args	-nobanner
 runs	3
 timeout	75
 keys	

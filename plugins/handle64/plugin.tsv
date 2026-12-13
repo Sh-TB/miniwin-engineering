@@ -6,7 +6,7 @@ source_sha256	24bafcc570cc9bbb6b6e6652a57a519e0464e3996891aaba6f55299cce20b04f
 artifact	artifacts/portable/dl/handle64.exe
 unpack	none
 exe	artifacts/portable/dl/handle64.exe
-args	
+args	-nobanner -a
 runs	3
 timeout	75
 keys	

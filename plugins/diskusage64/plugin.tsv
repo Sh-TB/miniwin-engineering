@@ -1,0 +1,15 @@
+name	diskusage64
+arch	x64
+desc	diskusage64 (SWEEP-120 batch#2 portable)
+source_url	https://live.sysinternals.com/du.exe
+source_sha256	6bc1e90eb974087634ac712c57618a0ae7b9ffb18fd18642e84883834fb33182
+artifact	artifacts/portable/dl/diskusage64.b2
+unpack	none
+exe	artifacts/portable/dl/diskusage64.b2
+args	
+runs	3
+timeout	75
+keys	
+mouse	
+known	NEW
+note	batch2 single exe sha=6bc1e90eb9740876

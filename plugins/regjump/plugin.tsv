@@ -6,7 +6,7 @@ source_sha256	b8e0964ee1ddc42370548532527d44bb13d487893ad967c28785ccec06e636de
 artifact	artifacts/portable/dl/regjump.exe
 unpack	none
 exe	artifacts/portable/dl/regjump.exe
-args	
+args	HKCU
 runs	3
 timeout	75
 keys	

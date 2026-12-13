@@ -6,7 +6,7 @@ source_sha256	063473719cdffa94ef10c380dee3eacf148cc6643a3a8c2c7cc214a180ed2826
 artifact	artifacts/portable/dl/contig64.exe
 unpack	none
 exe	artifacts/portable/dl/contig64.exe
-args	
+args	-a -nobanner .
 runs	3
 timeout	75
 keys	

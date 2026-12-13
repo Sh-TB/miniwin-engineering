@@ -6,7 +6,7 @@ source_sha256	ca89e7c498f09477d51c91fc10bfedfff4b4bc4cb9431df957efa042c75cb638
 artifact	artifacts/portable/dl/psshutdown64.exe
 unpack	none
 exe	artifacts/portable/dl/psshutdown64.exe
-args	
+args	-nobanner
 runs	3
 timeout	75
 keys	

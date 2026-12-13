@@ -221,3 +221,34 @@ tools with their prerequisites at scale; sha256-pinned, never invented.
   cures: clockres64 -> EXIT rc=0; psinfo64/pskill64 -> EXIT rc=255 usage;
   vmmap64 -> ALIVE_PUMP 2 frames; rammap64 -> ALIVE_PUMP 6 frames.
   G1 PIN 12/12 (evidence/master/g1/20261213_045544).
+
+
+## SWEEP-120: batch#2 + args-retest, 36 tools tested (2026-12-13)
+- Batch#2 fetch: +15 plugins (plugins/ 105 -> 120): procdump64, procexp64,
+  autorunsc64, procmon64, diskusage64 (Sysinternals classics) + 10 NirSoft
+  (filetypesman, iconsext, specialfoldersview, winlister, runasdate,
+  regfileexport, regdllview, installedcodec, usblogview) + Q-Dir.
+  11 MISS dropped honestly (github tag URLs 404, treesize/licecap patterns).
+- Battery: 4 clean rc=0 (autorunsc64, specialfoldersview, runasdate,
+  regfileexport); 2 NEW GUI-frame tools (filetypesman 3 frames uniq=2,
+  winlister 2 frames uniq=1); procmon64 rc=1 (needs admin driver — expected);
+  6 FRONTIER crashes (procexp64, iconsext, regdllview, installedcodec,
+  usblogview, qdir).
+- Args-retest of the 17-tool rc=255 usage family with real args: 3 upgraded
+  (junction64 ->rc=0, pendmoves64 ->rc=0, hex2dec64 ->rc=65 = real arithmetic
+  output); 3 cleaner (accesschk64/regdelnull64 rc=1, regjump rc=86);
+  9 confirmed usage-path (psexec/du/pspasswd/strings/psping/psshutdown/
+  psgetsid/pssuspend/sigcheck — need concrete targets, next round);
+  5 NEW crashes revealed by deeper args (adrestore, contig64, logonsessions64,
+  efsdump64, handle64).
+- **SW-1622 (decoded)**: adrestore crash guest_eip=0x21131ac (SIGSEGV code=11)
+  = inside the HOST loader image (no-pie base 0x400000) — the guest called an
+  UNTRACKED HOST FUNCTION POINTER handed out by an emulated API (same wild
+  region class as SW-1621's 0x2008149). Fix design: host-pointer trampoline
+  table — every host fn pointer returned to guest code must be wrapped in a
+  guest-visible stub that re-enters the API dispatcher. Applies to the 11
+  new crashes (likely shared class) — top backlog item.
+- cpustres64 (FRONTIER open): crash right after .pdata registration
+  (7120 RUNTIME_FUNCTIONs); MFC app — TLS-callback/entry stage, trace buffer
+  lost at fault. Requires trace flush hardening (fsync before entry) to
+  decode — backlog item SW-1623.

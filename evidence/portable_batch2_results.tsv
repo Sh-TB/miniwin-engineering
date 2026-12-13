@@ -1,0 +1,38 @@
+== batch2 battery ==
+procdump64	EXIT rc=255 frames=0 (frames=0 uniq=0)
+procexp64	FRONTIER_SW crash=1 undecoded steps=? (frames=0 uniq
+autorunsc64	EXIT rc=0 frames=0 (frames=0 uniq=0)
+procmon64	EXIT rc=1 frames=0 (frames=0 uniq=0)
+diskusage64	EXIT rc=86 frames=0 (frames=0 uniq=0)
+filetypesman	ALIVE_PUMP_AT_TIMEOUT frames=3 (frames=3 uniq=2)
+iconsext	FRONTIER_SW crash=1 undecoded steps=610150 (frames=0
+specialfoldersview	EXIT rc=0 frames=0 (frames=0 uniq=0)
+winlister	ALIVE_PUMP_AT_TIMEOUT frames=2 (frames=2 uniq=1)
+runasdate	EXIT rc=0 frames=0 (frames=0 uniq=0)
+regfileexport	EXIT rc=0 frames=0 (frames=0 uniq=0)
+regdllview	FRONTIER_SW crash=1 undecoded steps=961212 (frames=0
+installedcodec	FRONTIER_SW crash=1 undecoded steps=835931 (frames=0
+usblogview	FRONTIER_SW crash=1 undecoded steps=8682768 (frames=
+qdir	FRONTIER_SW crash=1 undecoded steps=? (frames=0 uniq
+== args-retest (usage family) ==
+psexec64	EXIT rc=255 frames=0 (frames=0 uniq=0)	args=[-nobanner]
+du64	EXIT rc=255 frames=0 (frames=0 uniq=0)	args=[-nobanner .]
+junction64	EXIT rc=0 frames=0 (frames=0 uniq=0)	args=[.]
+pspasswd64	EXIT rc=255 frames=0 (frames=0 uniq=0)	args=[-nobanner]
+adrestore	FRONTIER_SW crash=1 undecoded steps=71561701 (frames	args=[-nobanner]
+contig64	FRONTIER_SW crash=1 undecoded steps=? (frames=0 uniq	args=[-a -nobanner .]
+strings64	EXIT rc=255 frames=0 (frames=0 uniq=0)	args=[-nobanner artifacts/portable/dl/strings64.exe]
+psping64	EXIT rc=255 frames=0 (frames=0 uniq=0)	args=[-nobanner]
+psshutdown64	EXIT rc=255 frames=0 (frames=0 uniq=0)	args=[-nobanner]
+psgetsid64	EXIT rc=255 frames=0 (frames=0 uniq=0)	args=[-nobanner]
+logonsessions64	FRONTIER_SW crash=1 undecoded steps=? (frames=0 uniq	args=[-nobanner]
+pssuspend64	EXIT rc=255 frames=0 (frames=0 uniq=0)	args=[-nobanner]
+pendmoves64	EXIT rc=0 frames=0 (frames=0 uniq=0)	args=[-nobanner]
+accesschk64	EXIT rc=1 frames=0 (frames=0 uniq=0)	args=[-nobanner]
+regdelnull64	EXIT rc=1 frames=0 (frames=0 uniq=0)	args=[-nobanner HKCU]
+regjump	EXIT rc=86 frames=0 (frames=0 uniq=0)	args=[HKCU]
+sigcheck64	EXIT rc=255 frames=0 (frames=0 uniq=0)	args=[-nobanner artifacts/portable/dl/sigcheck64.exe]
+efsdump64	FRONTIER_SW crash=1 undecoded steps=10829 (frames=0 	args=[.]
+handle64	FRONTIER_SW crash=1 undecoded steps=? (frames=0 uniq	args=[-nobanner -a]
+hex2dec64	EXIT rc=65 frames=0 (frames=0 uniq=0)	args=[0x41]
+== DONE

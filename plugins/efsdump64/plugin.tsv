@@ -6,7 +6,7 @@ source_sha256	b78823c9c7a52b043f5fa6de376df685d6d8308c89973b667792987953ce3191
 artifact	artifacts/portable/dl/efsdump64.retry
 unpack	none
 exe	artifacts/portable/dl/efsdump64.retry
-args	
+args	.
 runs	3
 timeout	75
 keys	

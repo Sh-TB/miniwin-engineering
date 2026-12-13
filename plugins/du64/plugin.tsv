@@ -6,7 +6,7 @@ source_sha256	eca4b33b0f1659ca9c62cb5cb7c4773dd191576a20b7e6790cc0bca7c3840ec9
 artifact	artifacts/portable/dl/du64.exe
 unpack	none
 exe	artifacts/portable/dl/du64.exe
-args	
+args	-nobanner .
 runs	3
 timeout	75
 keys	

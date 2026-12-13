@@ -6,7 +6,7 @@ source_sha256	b81eed7d15146cc921f0bf410ba3d859751cf7ca1e07b5f187d0b6fc29faa0bf
 artifact	artifacts/portable/dl/junction64.exe
 unpack	none
 exe	artifacts/portable/dl/junction64.exe
-args	
+args	.
 runs	3
 timeout	75
 keys	
