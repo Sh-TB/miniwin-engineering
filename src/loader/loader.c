@@ -22098,6 +22098,10 @@ static uint8_t g_lf_live[8];    /* HFONT slots live */
 static uint8_t g_lf_raw[8][92]; /* LOGFONTW/A raw bytes */
 static int      g_lf_size[8];   /* 92 (W) or 60 (A) */
 static int      g_font_face[8]; /* per-slot face index */
+static int      g_lf_ftslot[8]; /* SW-1624: mapped FreeType face slot (-1 = engine face) */
+static int      g_lf_fth[8];    /* SW-1624: requested pixel height per HFONT slot */
+static int      g_ft_cur_slot = -1; /* SW-1624: active guest font FT slot (-1 = engine) */
+static int      g_ft_cur_h = 16;    /* SW-1624: active pixel height */
 static MWBmp     g_surf = { 0, 0, 0 }; /* window framebuffer (0xRRGGBB pixels) — SW-1266: hoisted for the compositor */
 
 /* row start honoring the view format (legacy: w*3 stride) */
@@ -24940,6 +24944,277 @@ __attribute__((ms_abi)) int mw_lstrlenW(const uint16_t* s) {
     }
     return n;
 }
+/* ============================================================
+ * SW-1624 (SWEEP-122): REAL font engine — FreeType-backed glyph
+ * rasterizer. Root cause of the "empty frame" (کادر) class: guests
+ * queried fonts (EnumFontFamilies -> nothing) and then rendered
+ * text with LOGFONT-selected fonts — the engine only had an 8x8
+ * engine face, so text-heavy apps (bginfo64, dialogs, menus)
+ * produced frames with no readable text. Real Windows loads fonts
+ * from C:\Windows\Fonts via GDI (AddFontResource + registry
+ * HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts); here
+ * we map the common Windows family names onto REAL system TTFs
+ * and rasterize REAL glyphs at the requested LOGFONT height.
+ * ============================================================ */
+#include <ft2build.h>
+#include FT_FREETYPE_H
+static FT_Library g_ft_lib;
+static FT_Face    g_ft_faces[3]; /* 0=GUI sans 1=mono 2=CJK sans */
+static int        g_ft_ready;
+/* real system TTFs (mapped from the sandbox font pack) */
+static const char* MW_FT_PATHS[3] = {
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",     /* GUI sans */
+    "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", /* mono */
+    "/usr/share/fonts/truetype/chinese/NotoSansSC-Regular.ttf" /* CJK */
+};
+/* Windows family names -> slot. Real GDI falls back to a default
+ * face for unknown names; we do the same (slot 0). */
+static int mw_ft_slot_for_name(const char* n) {
+    if (!n || !n[0]) return 0;
+    static const char* mono[] = { "Courier", "Consolas", "Lucida Console",
+        "Fixedsys", "Terminal", "MS Gothic", 0 };
+    static const char* cjk[] = { "SimSun", "NSimSun", "Microsoft YaHei",
+        "SimHei", "MingLiU", "PMingLiU", "MS Song", "MS PGothic", 0 };
+    static const char* serif[] = { "Times", "Georgia", "Book Antiqua",
+        "Palatino", "Garamond", "Bookman", "Century", "Cambria", 0 };
+    for (int s = 0; s < 3; s++) {
+        const char** list = (s == 0) ? mono : (s == 1 ? cjk : serif);
+        for (int k = 0; list[k]; k++) {
+            const char* p = strstr(n, list[k]);
+            if (p) return (s == 0) ? 1 : (s == 1 ? 2 : 0); /* serif -> sans slot */
+        }
+    }
+    return 0; /* Arial/Tahoma/Segoe UI/Verdana/MS Shell Dlg/unknown -> sans */
+}
+static void mw_ft_init(void) {
+    if (g_ft_ready) return;
+    g_ft_ready = 1;
+    if (FT_Init_FreeType(&g_ft_lib)) { g_ft_lib = NULL; return; }
+    for (int i = 0; i < 3; i++) {
+        if (FT_New_Face(g_ft_lib, MW_FT_PATHS[i], 0, &g_ft_faces[i]))
+            g_ft_faces[i] = NULL;
+    }
+    MW_TRACE("[FT] init: sans=%d mono=%d cjk=%d",
+             g_ft_faces[0] != 0, g_ft_faces[1] != 0, g_ft_faces[2] != 0);
+}
+static FT_Face mw_ft_face(int slot) {
+    mw_ft_init();
+    if (slot < 0 || slot > 2 || !g_ft_lib) return NULL;
+    return g_ft_faces[slot];
+}
+static void mw_ft_set_px(FT_Face f, int h) {
+    if (h < 6) h = 6;
+    if (h > 96) h = 96;
+    FT_Set_Pixel_Sizes(f, 0, (FT_UInt)h);
+}
+/* decode one UTF-8 codepoint; returns bytes consumed (0=invalid) */
+static int mw_ft_utf8_cp(const char* s, uint32_t* cp) {
+    uint8_t c = (uint8_t)s[0];
+    if (!c) return 0;
+    if (c < 0x80) { *cp = c; return 1; }
+    if ((c & 0xE0) == 0xC0 && (c & 0x18)) {
+        uint8_t c1 = (uint8_t)s[1];
+        if ((c1 & 0xC0) == 0x80) { *cp = ((c & 0x1F) << 6) | (c1 & 0x3F); return 2; }
+        return 0;
+    }
+    if ((c & 0xF0) == 0xE0) {
+        uint8_t c1 = (uint8_t)s[1], c2 = (uint8_t)s[2];
+        if ((c1 & 0xC0) == 0x80 && (c2 & 0xC0) == 0x80) {
+            *cp = ((c & 0x0F) << 12) | ((c1 & 0x3F) << 6) | (c2 & 0x3F);
+            return 3;
+        }
+        return 0;
+    }
+    if ((c & 0xF8) == 0xF0) {
+        uint8_t c1 = (uint8_t)s[1], c2 = (uint8_t)s[2], c3 = (uint8_t)s[3];
+        if ((c1 & 0xC0) == 0x80 && (c2 & 0xC0) == 0x80 && (c3 & 0xC0) == 0x80) {
+            *cp = ((c & 0x07) << 18) | ((c1 & 0x3F) << 12) | ((c2 & 0x3F) << 6) | (c3 & 0x3F);
+            return 4;
+        }
+        return 0;
+    }
+    return 0;
+}
+static FT_Face mw_ft_face_for_cp(FT_Face base, uint32_t cp, int slot) {
+    if (base && FT_Get_Char_Index(base, cp)) return base;
+    if (cp > 0x2E80) { /* CJK fallback */
+        FT_Face c = mw_ft_face(2);
+        if (c && c != base && FT_Get_Char_Index(c, cp)) return c;
+    }
+    return base;
+}
+/* blend one glyph bitmap (8-bit coverage) onto the 0xRRGGBB surface */
+static void mwb_ft_blend(MWBmp* b, int x0, int y0, FT_Bitmap* bm, uint32_t col) {
+    for (int r = 0; r < (int)bm->rows; r++) {
+        int y = y0 + r;
+        if (y < 0 || y >= b->h) continue;
+        const uint8_t* row = bm->buffer + (size_t)r * bm->pitch;
+        for (int c = 0; c < (int)bm->width; c++) {
+            int x = x0 + c;
+            if (x < 0 || x >= b->w) continue;
+            uint8_t cov = (bm->pitch > 0) ? row[c] : 0;
+            if (!cov) continue;
+            uint32_t dst = mwb_get(b, x, y);
+            uint32_t dr = (dst >> 16) & 0xFF, dg = (dst >> 8) & 0xFF, db = dst & 0xFF;
+            uint32_t sr = (col >> 16) & 0xFF, sg = (col >> 8) & 0xFF, sb = col & 0xFF;
+            uint32_t nr = (sr * cov + dr * (255 - cov)) / 255;
+            uint32_t ng = (sg * cov + dg * (255 - cov)) / 255;
+            uint32_t nb = (sb * cov + db * (255 - cov)) / 255;
+            mwb_set(b, x, y, (nr << 16) | (ng << 8) | nb);
+        }
+    }
+}
+static FT_Face mw_ft_active_face(void) {
+    FT_Face f = mw_ft_face(g_ft_cur_slot);
+    if (f) mw_ft_set_px(f, g_ft_cur_h);
+    return f;
+}
+/* width of a UTF-8 string at the active face (pixels); h out = line height */
+static int mw_ft_width_utf8(const char* s, int* ascent, int* descent, int* lineh) {
+    FT_Face base = mw_ft_active_face();
+    if (!base) { if (ascent) *ascent = 8; if (descent) *descent = 0;
+                 if (lineh) *lineh = 8; return (int)strlen(s) * 8; }
+    int w = 0;
+    for (const char* p = s; *p; ) {
+        uint32_t cp;
+        int n = mw_ft_utf8_cp(p, &cp);
+        if (!n) { w += g_ft_cur_h / 2; p++; continue; }
+        FT_Face f = mw_ft_face_for_cp(base, cp, g_ft_cur_slot);
+        if (f && !FT_Load_Char(f, cp, FT_LOAD_NO_BITMAP))
+            w += (int)(f->glyph->advance.x >> 6);
+        else w += g_ft_cur_h / 2;
+        p += n;
+    }
+    if (ascent) *ascent = (int)(base->size->metrics.ascender >> 6);
+    if (descent) *descent = -(int)(base->size->metrics.descender >> 6);
+    if (lineh) *lineh = (int)(base->size->metrics.height >> 6);
+    return w ? w : 1;
+}
+static int mw_ft_text_utf8(MWBmp* S, int x, int y, const char* s, uint32_t col) {
+    FT_Face base = mw_ft_active_face();
+    if (!base) return 0;
+    int asc = (int)(base->size->metrics.ascender >> 6);
+    int pen_y = y - asc; /* y is the baseline (TA_BASELINE) or top + ascent */
+    int pen_x = x;
+    for (const char* p = s; *p; ) {
+        uint32_t cp;
+        int n = mw_ft_utf8_cp(p, &cp);
+        if (!n) { pen_x += g_ft_cur_h / 2; p++; continue; }
+        FT_Face f = mw_ft_face_for_cp(base, cp, g_ft_cur_slot);
+        if (f && !FT_Load_Char(f, cp, FT_LOAD_RENDER)) {
+            FT_GlyphSlot g = f->glyph;
+            if (g->bitmap.buffer)
+                mwb_ft_blend(S, pen_x + (int)(g->bitmap_left),
+                             pen_y + (int)(g->bitmap_top), &g->bitmap, col);
+            pen_x += (int)(g->advance.x >> 6);
+        } else pen_x += g_ft_cur_h / 2;
+        p += n;
+    }
+    return pen_x - x;
+}
+/* active-state query for the text call sites */
+static int mw_ft_active(void) { return g_ft_cur_slot >= 0 && mw_ft_face(g_ft_cur_slot) != NULL; }
+
+/* ---- SW-1624: REAL font enumeration — GDI's EnumFontFamilies family.
+ * Real Windows enumerates C:\Windows\Fonts (+ the registry Fonts key);
+ * we enumerate the mapped real-face family list. Callback semantics:
+ * FONTENUMPROC returns nonzero -> keep enumerating, 0 -> stop. ---- */
+static const char* MW_FT_FAMILY[13] = {
+    "Arial", "Tahoma", "Segoe UI", "MS Shell Dlg 2", "Verdana",
+    "MS Sans Serif", "Courier New", "Consolas", "Lucida Console",
+    "Times New Roman", "Georgia", "SimSun", "Microsoft YaHei"
+};
+static void mw_ft_fill_enumlf(void* elf, const char* face, int slot) {
+    uint8_t* p = (uint8_t*)elf;
+    memset(p, 0, 348); /* ENUMLOGFONTEXW: LOGFONTW + elfFullName/Style/Script */
+    *(int32_t*)(p + 0) = -16;            /* lfHeight */
+    *(int32_t*)(p + 16) = 400;           /* lfWeight */
+    *(uint8_t*)(p + 20) = 1;             /* lfCharSet = DEFAULT_CHARSET */
+    *(uint8_t*)(p + 24) = (slot == 1) ? 0x31 : 0x22; /* pitch/family */
+    for (int k = 0; k < 32 && face[k]; k++) {
+        uint16_t w = (uint8_t)face[k];
+        *(uint16_t*)(p + 28 + k * 2) = w;            /* lfFaceName */
+        *(uint16_t*)(p + 92 + k * 2) = w;            /* elfFullName */
+    }
+    const char* style = "Regular";
+    for (int k = 0; k < 32 && style[k]; k++)
+        *(uint16_t*)(p + 220 + k * 2) = (uint8_t)style[k]; /* elfStyle */
+    const char* script = "Western";
+    for (int k = 0; k < 32 && script[k]; k++)
+        *(uint16_t*)(p + 284 + k * 2) = (uint8_t)script[k]; /* elfScript */
+}
+static int mw_ft_enum_fontcb(void* cb, intptr_t lp, int want_notm) {
+    mw_ft_init();
+    int called = 0;
+    for (int i = 0; i < 13; i++) {
+        uint8_t elf[352];
+        uint8_t ntm[96];
+        memset(ntm, 0, sizeof(ntm));
+        mw_ft_fill_enumlf(elf, MW_FT_FAMILY[i], (i >= 6 && i <= 8) ? 1 : 0);
+        *(int32_t*)(ntm + 0) = 16;  /* ntmTm.tmHeight */
+        *(int32_t*)(ntm + 4) = 13;  /* tmAscent */
+        *(uint32_t*)(ntm + 60) = 0x00400000u; /* ntmFlags: NTM_TT_OPENTYPE-ish */
+        long long r = mw_call_cb4(cb, (uintptr_t)elf, (uintptr_t)(want_notm ? NULL : ntm),
+                                 (uintptr_t)(want_notm ? 0 : 4 /*TRUETYPE*/), lp);
+        called++;
+        if (r == 0) break; /* guest stopped the enumeration */
+    }
+    return called;
+}
+__attribute__((ms_abi)) int mw_EnumFontFamiliesExW(void* hdc, const void* lf,
+                                                  void* cb, intptr_t lp, uint32_t flags) {
+    (void)hdc; (void)lf; (void)flags;
+    if (!cb) return 0;
+    int n = mw_ft_enum_fontcb(cb, lp, 0);
+    MW_TRACE("[FT] EnumFontFamiliesExW -> %d families enumerated", n);
+    return n ? 1 : 0;
+}
+__attribute__((ms_abi)) int mw_EnumFontFamiliesW(void* hdc, const void* lf,
+                                                void* cb, intptr_t lp) {
+    (void)hdc; (void)lf;
+    if (!cb) return 0;
+    int n = mw_ft_enum_fontcb(cb, lp, 0);
+    MW_TRACE("[FT] EnumFontFamiliesW -> %d families", n);
+    return 1;
+}
+__attribute__((ms_abi)) int mw_EnumFontFamiliesA(void* hdc, const void* lf,
+                                                void* cb, intptr_t lp) {
+    /* A-callback takes ENUMLOGFONTA (348-64 bytes: ANSI names) — build an
+     * ANSI-shaped record: LOGFONTA(60) + elfFullName[32]+elfStyle[16]+elfScript[16] */
+    (void)hdc; (void)lf;
+    if (!cb) return 0;
+    mw_ft_init();
+    int called = 0;
+    for (int i = 0; i < 13; i++) {
+        uint8_t elf[132];
+        memset(elf, 0, sizeof(elf));
+        *(int32_t*)(elf + 0) = -16;
+        *(int32_t*)(elf + 16) = 400;
+        *(uint8_t*)(elf + 20) = 1;
+        const char* face = MW_FT_FAMILY[i];
+        snprintf((char*)elf + 28, 32, "%s", face);
+        snprintf((char*)elf + 60, 32, "%s", face);
+        snprintf((char*)elf + 92, 16, "Regular");
+        snprintf((char*)elf + 108, 16, "Western");
+        uint8_t ntm[96];
+        memset(ntm, 0, sizeof(ntm));
+        *(int32_t*)(ntm + 0) = 16;
+        *(int32_t*)(ntm + 4) = 13;
+        long long r = mw_call_cb4(cb, (uintptr_t)elf, (uintptr_t)ntm, (uintptr_t)4, lp);
+        called++;
+        if (r == 0) break;
+    }
+    MW_TRACE("[FT] EnumFontFamiliesA -> %d families", called);
+    return 1;
+}
+__attribute__((ms_abi)) int mw_EnumFontsW(void* hdc, const void* lf, void* cb, intptr_t lp) {
+    (void)hdc; (void)lf;
+    if (!cb) return 0;
+    int n = mw_ft_enum_fontcb(cb, lp, 1); /* EnumFonts callback takes LPTEXTMETRIC */
+    MW_TRACE("[FT] EnumFontsW -> %d fonts", n);
+    return 1;
+}
+
 /* ---- GDI32 module: text, shapes, objects, state ---- */
 __attribute__((ms_abi)) int mw_TextOutA(void* hdc, int x, int y, const char* s, int len) {
     MWBmp* S = mw_dc_surface(hdc); /* SWEEP-006: route by DC */
@@ -24951,6 +25226,18 @@ __attribute__((ms_abi)) int mw_TextOutA(void* hdc, int x, int y, const char* s, 
         return 1;
     }
     buf[len] = 0;
+    /* SW-1624: REAL glyph path — FreeType face when a guest font is selected */
+    if (mw_ft_active()) {
+        int asc, desc, lh;
+        int tw = mw_ft_width_utf8(buf, &asc, &desc, &lh);
+        if (g_text_align & 0x6) x -= (g_text_align & 0x6) == 0x6 ? tw / 2 : tw;
+        int bl = (g_text_align & 0x18) == 0x18 ? y
+               : ((g_text_align & 0x18) == 0x8 ? y - desc : y + asc);
+        if (g_bk_mode != 1) mwb_fill(S, x, bl - asc, tw, asc + desc, g_bk_col);
+        mw_ft_text_utf8(S, x, bl, buf, g_text_col);
+        MW_TRACE("[GDI] TextOutA(%d,%d) [FT h=%d] '%s'", x, y, g_ft_cur_h, buf);
+        return 1;
+    }
     /* SWEEP-023 SW-985: honor TA_CENTER(6)/TA_RIGHT(2), TA_BOTTOM(8)/TA_BASELINE(24) */
     if (g_text_align & 0x6) x -= (g_text_align & 0x6) == 0x6 ? (len * 4) : (len * 8);
     if (g_text_align & 0x18) y -= (g_text_align & 0x18) == 0x18 ? 6 : 8;
@@ -24968,6 +25255,18 @@ __attribute__((ms_abi)) int mw_TextOutW(void* hdc, int x, int y, const uint16_t*
     wbuf[len] = 0;
     char buf[1025];
     w3_w16_to_utf8z(wbuf, buf, sizeof(buf));
+    /* SW-1624: REAL glyph path — FreeType face when a guest font is selected */
+    if (mw_ft_active()) {
+        int asc, desc, lh;
+        int tw = mw_ft_width_utf8(buf, &asc, &desc, &lh);
+        if (g_text_align & 0x6) x -= (g_text_align & 0x6) == 0x6 ? tw / 2 : tw;
+        int bl = (g_text_align & 0x18) == 0x18 ? y
+               : ((g_text_align & 0x18) == 0x8 ? y - desc : y + asc);
+        if (g_bk_mode != 1) mwb_fill(S, x, bl - asc, tw, asc + desc, g_bk_col);
+        mw_ft_text_utf8(S, x, bl, buf, g_text_col);
+        MW_TRACE("[GDI] TextOutW(%d,%d) [FT h=%d] '%s'", x, y, g_ft_cur_h, buf);
+        return 1;
+    }
     int alen = (int)strlen(buf); /* wide glyphs collapse; align on engine cols */
     const MwFace* F = mw_face_cur(); /* SW-1310: selected face drives align+bg+raster */
     if (g_text_align & 0x6) x -= (g_text_align & 0x6) == 0x6 ? (alen * F->aw) / 2 : (alen * F->aw);
@@ -24994,16 +25293,30 @@ __attribute__((ms_abi)) int mw_GetTextExtentPoint32W(void* hdc, const uint16_t* 
     (void)hdc;
     if (!s || len < 0 || !size) return 0;
     int n = 0;
-    uint16_t chunk[64];
-    while (n < len) {
+    uint16_t chunk[64], wbuf2[1025];
+    while (n < len && n < 1024) {
         int want = len - n; if (want > 64) want = 64;
         if (!mw_probe_copy(s + n, (size_t)want * 2, chunk)) break;
         int stop = 0;
-        for (int k = 0; k < want; k++) if (!chunk[k]) { stop = 1; n += k; break; }
+        for (int k = 0; k < want; k++) {
+            if (!chunk[k]) { stop = 1; n += k; break; }
+            wbuf2[n + k] = chunk[k];
+        }
         if (stop) break;
         n += want;
     }
+    wbuf2[n] = 0;
     int32_t* sz = (int32_t*)size; /* SIZE { LONG cx; LONG cy; } */
+    /* SW-1624: real extents from the active FreeType face */
+    if (mw_ft_active()) {
+        char u8[2049];
+        w3_w16_to_utf8z(wbuf2, u8, sizeof(u8));
+        int asc, desc, lh;
+        sz[0] = mw_ft_width_utf8(u8, &asc, &desc, &lh);
+        sz[1] = lh;
+        MW_TRACE("[GDI] GetTextExtentPoint32W(len=%d) [FT] -> %dx%d", n, sz[0], sz[1]);
+        return 1;
+    }
     sz[0] = n * 8; sz[1] = 8;     /* engine face: 8x8 per glyph (GetTextMetricsW) */
     MW_TRACE("[GDI] GetTextExtentPoint32W(len=%d) -> %dx8", n, n * 8);
     return 1;
@@ -25012,18 +25325,28 @@ __attribute__((ms_abi)) int mw_GetTextExtentPoint32A(void* hdc, const char* s, i
     (void)hdc;
     if (!s || len < 0 || !size) return 0;
     int n = 0;
-    char chunk[128];
-    while (n < len) {
+    char chunk[128], abuf[1025];
+    while (n < len && n < 1024) {
         int want = len - n; if (want > 128) want = 128;
         int got = 0;
         for (int k = 0; k < want; k++) {
             if (s[n + k] == 0) break;
             chunk[k] = s[n + k]; got++;
         }
+        memcpy(abuf + n, chunk, (size_t)got);
         n += got;
         if (got < want) break;
     }
+    abuf[n] = 0;
     int32_t* sz = (int32_t*)size;
+    /* SW-1624: real extents from the active FreeType face */
+    if (mw_ft_active()) {
+        int asc, desc, lh;
+        sz[0] = mw_ft_width_utf8(abuf, &asc, &desc, &lh);
+        sz[1] = lh;
+        MW_TRACE("[GDI] GetTextExtentPoint32A(len=%d) [FT] -> %dx%d", n, sz[0], sz[1]);
+        return 1;
+    }
     sz[0] = n * 8; sz[1] = 8;
     MW_TRACE("[GDI] GetTextExtentPoint32A(len=%d) -> %dx8", n, n * 8);
     return 1;
@@ -25236,9 +25559,16 @@ __attribute__((ms_abi)) void* mw_SelectObject(void* hdc, void* h) {
          * metrics AND raster follow (0x00070000 literal: MW_HFONT_BASE is
          * defined later in the font block). */
         int i = (int)(v & 0xFFFFu) - 1;
-        if (i >= 0 && i < 8 && g_lf_live[i]) g_cur_font = g_font_face[i];
-        else g_cur_font = 1; /* default GUI surrogate */
-        MW_TRACE("[GDI] SelectObject(HFONT %p) -> face %d", h, g_cur_font);
+        if (i >= 0 && i < 8 && g_lf_live[i]) {
+            g_cur_font = g_font_face[i];
+            /* SW-1624: select the mapped FreeType face + pixel height */
+            g_ft_cur_slot = (g_lf_ftslot[i] >= 0) ? g_lf_ftslot[i] : -1;
+            g_ft_cur_h = (g_lf_fth[i] > 0) ? g_lf_fth[i] : 16;
+        } else {
+            g_cur_font = 1; /* default GUI surrogate */
+        }
+        MW_TRACE("[GDI] SelectObject(HFONT %p) -> face %d [FT slot=%d h=%d]",
+                 h, g_cur_font, g_ft_cur_slot, g_ft_cur_h);
     } else if ((v & 0xFFFF0000u) == 0x00040000u) {
         int idx = (int)(v & 0xFF);
         switch (idx) {
@@ -28979,9 +29309,25 @@ __attribute__((ms_abi)) void* mw_CreateFontIndirectW(const void* lf) {
         if (!g_lf_live[i]) {
             if (mw_probe_copy(lf, 92, g_lf_raw[i])) {
                 g_lf_live[i] = 1; g_lf_size[i] = 92;
-                void* h = (void*)(uintptr_t)(MW_HFONT_BASE | (uintptr_t)(i + 1));
-                MW_TRACE("CreateFontIndirectW -> HFONT %p", h);
-                return h;
+                /* SW-1624: map face name + height to the FreeType engine.
+                 * LOGFONTW: LONG lfHeight @0, WCHAR lfFaceName[32] @28. */
+                char fn[65];
+                for (int k = 0; k < 32; k++) {
+                    uint16_t wch = *(const uint16_t*)(g_lf_raw[i] + 28 + k * 2);
+                    fn[k * 2] = (char)(wch & 0xFF);
+                    fn[k * 2 + 1] = (char)(wch >> 8);
+                }
+                fn[64] = 0; /* utf8z (truncated face is fine — name mapping) */
+                int h = *(const int32_t*)g_lf_raw[i];
+                if (h < 0) h = -h;
+                if (h == 0) h = 16;
+                if (h > 96) h = 96; if (h < 6) h = 6;
+                g_lf_ftslot[i] = mw_ft_slot_for_name(fn);
+                g_lf_fth[i] = h;
+                void* h2 = (void*)(uintptr_t)(MW_HFONT_BASE | (uintptr_t)(i + 1));
+                MW_TRACE("CreateFontIndirectW -> HFONT %p [FT slot=%d h=%d face='%s']",
+                         h2, g_lf_ftslot[i], h, fn);
+                return h2;
             }
             return NULL;
         }
@@ -28993,6 +29339,13 @@ __attribute__((ms_abi)) void* mw_CreateFontIndirectA(const void* lf) {
         if (!g_lf_live[i]) {
             if (mw_probe_copy(lf, 60, g_lf_raw[i])) {
                 g_lf_live[i] = 1; g_lf_size[i] = 60;
+                /* SW-1624: LOGFONTA face name is ASCII @28 */
+                int h = *(const int32_t*)g_lf_raw[i];
+                if (h < 0) h = -h;
+                if (h == 0) h = 16;
+                if (h > 96) h = 96; if (h < 6) h = 6;
+                g_lf_ftslot[i] = mw_ft_slot_for_name((const char*)g_lf_raw[i] + 28);
+                g_lf_fth[i] = h;
                 return (void*)(uintptr_t)(MW_HFONT_BASE | (uintptr_t)(i + 1));
             }
             return NULL;
@@ -30674,6 +31027,26 @@ __attribute__((ms_abi)) int mw_GetTextMetricsW(void* hdc, void* tm) {
     if (!tm) return 0;
     uint8_t* p = (uint8_t*)tm;
     memset(p, 0, 60);
+    /* SW-1624: real metrics from the active FreeType face */
+    if (mw_ft_active()) {
+        FT_Face f = mw_ft_active_face();
+        if (f) {
+            int asc = (int)(f->size->metrics.ascender >> 6);
+            int desc = -(int)(f->size->metrics.descender >> 6);
+            int avew = g_ft_cur_h / 2;
+            if (!FT_Load_Char(f, 'n', FT_LOAD_NO_BITMAP))
+                avew = (int)(f->glyph->advance.x >> 6);
+            *(int32_t*)(p + 0)  = asc + desc;  /* tmHeight */
+            *(int32_t*)(p + 4)  = asc;         /* tmAscent */
+            *(int32_t*)(p + 8)  = desc;        /* tmDescent */
+            *(int32_t*)(p + 20) = avew ? avew : 8; /* tmAveCharWidth */
+            *(int32_t*)(p + 24) = g_ft_cur_h;  /* tmMaxCharWidth */
+            *(int32_t*)(p + 28) = 400;         /* tmWeight */
+            MW_TRACE("GetTextMetricsW [FT h=%d] -> %dx%d TRUE",
+                     g_ft_cur_h, asc + desc, avew);
+            return 1;
+        }
+    }
     *(int32_t*)(p + 0)  = 8;    /* tmHeight */
     *(int32_t*)(p + 4)  = 7;    /* tmAscent */
     *(int32_t*)(p + 8)  = 1;    /* tmDescent */
@@ -30727,52 +31100,11 @@ __attribute__((ms_abi)) int mw_GetTextCharsetInfo(void* hdc, void* sig, uint32_t
     return 1; /* DEFAULT_CHARSET */
 }
 __attribute__((ms_abi)) int mw_GetTextCharset(void* hdc) { (void)hdc; return 1; }
-/* EnumFontFamiliesW: enumerate exactly one font (the engine raster font);
- * the FONTENUMPROC gets a LOGFONTW + TEXTMETRICW and we return its verdict. */
+/* SW-1624: the old single-"Raster"-font stubs (W/A/ExW/EnumFontsW) were
+ * REPLACED by the real FreeType enumeration above (mw_EnumFontFamilies*).
+ * The ExA stub below is kept (its W sibling carries the real list). */
 typedef int (__attribute__((ms_abi)) *MW_FontEnumProc)(const void* lf, const void* tm,
                                                        uint32_t type, intptr_t lparam);
-__attribute__((ms_abi)) int mw_EnumFontFamiliesW(void* hdc, const uint16_t* family,
-        MW_FontEnumProc proc, intptr_t lparam) {
-    (void)hdc; (void)family;
-    if (!proc) return 0;
-    uint8_t lfw[92]; memset(lfw, 0, sizeof(lfw));
-    *(long*)(lfw + 0) = 8;  /* lfHeight */
-    memcpy(lfw + 28, L"Raster", 14);
-    uint8_t tmw[60]; memset(tmw, 0, sizeof(tmw));
-    *(long*)(tmw + 0) = 8;
-    MW_TRACE("EnumFontFamiliesW -> 1 font (Raster)");
-    return mw_call_cb4(proc, (uintptr_t)lfw, (uintptr_t)tmw,
-                       0x0004u /*RASTER_FONTTYPE*/, lparam) ? 1 : 0;
-}
-__attribute__((ms_abi)) int mw_EnumFontFamiliesA(void* hdc, const char* family,
-        MW_FontEnumProc proc, intptr_t lparam) {
-    (void)hdc; (void)family;
-    if (!proc) return 0;
-    uint8_t lfa[60]; memset(lfa, 0, sizeof(lfa));
-    *(long*)(lfa + 0) = 8;
-    memcpy(lfa + 28, "Raster", 7);
-    uint8_t tma[60]; memset(tma, 0, sizeof(tma));
-    *(long*)(tma + 0) = 8;
-    return mw_call_cb4(proc, (uintptr_t)lfa, (uintptr_t)tma,
-                       0x0004u /*RASTER_FONTTYPE*/, lparam) ? 1 : 0;
-}
-/* ---- SWEEP-022 SW-941..945: font family completion ----
- * EnumFontFamiliesEx*: the guest proc receives an ENUMLOGFONTEX (LOGFONT
- * + full-name/style/script tails, all zeroed here) + metrics; the single
- * canned engine font "Raster" is the honest inventory. */
-__attribute__((ms_abi)) int mw_EnumFontFamiliesExW(void* hdc, const void* lf,
-        MW_FontEnumProc proc, intptr_t lparam, uint32_t flags) {
-    (void)hdc; (void)lf; (void)flags;
-    if (!proc) return 0;
-    uint8_t elfw[284]; memset(elfw, 0, sizeof(elfw)); /* ENUMLOGFONTEXW */
-    *(long*)(elfw + 0) = 8;
-    memcpy(elfw + 28, L"Raster", 14);
-    uint8_t tmw[160]; memset(tmw, 0, sizeof(tmw));    /* NEWTEXTMETRICW span */
-    *(long*)(tmw + 0) = 8;
-    MW_TRACE("EnumFontFamiliesExW -> 1 font (Raster)");
-    return mw_call_cb4(proc, (uintptr_t)elfw, (uintptr_t)tmw,
-                       0x0004u, lparam) ? 1 : 0;
-}
 __attribute__((ms_abi)) int mw_EnumFontFamiliesExA(void* hdc, const void* lf,
         MW_FontEnumProc proc, intptr_t lparam, uint32_t flags) {
     (void)hdc; (void)lf; (void)flags;
@@ -35119,10 +35451,8 @@ __attribute__((ms_abi)) int mw_GetThreadSelectorEntry(void* h, uint32_t sel, voi
     mw_SetLastError(87); /* ERROR_INVALID_PARAMETER: no LDT on this engine */
     return 0;
 }
-__attribute__((ms_abi)) int mw_EnumFontsW(void* dc, const uint16_t* face, void* proc, intptr_t lp) {
-    (void)dc; (void)face; (void)proc; (void)lp;
-    return 0; /* zero faces enumerated: caller falls back to stock */
-}
+/* SW-1624: old zero-face EnumFontsW stub replaced by the real FreeType
+ * enumeration (mw_EnumFontsW above) — deleted to resolve the conflict. */
 __attribute__((ms_abi)) int mw_ImageList_Copy(void* dst, int di, void* src, int si, uint32_t flags) {
     (void)dst; (void)di; (void)src; (void)si; (void)flags;
     return 1;
@@ -45313,6 +45643,10 @@ ENTRY("msvcrt.dll", "wctype", mw_wctype),
     ENTRY("USER32.DLL", "PeekMessageW",                         mw_PeekMessageW),
     ENTRY("GDI32.DLL", "TextOutA",                              mw_TextOutA),
     ENTRY("GDI32.DLL", "TextOutW",                              mw_TextOutW),
+    ENTRY("GDI32.DLL", "EnumFontFamiliesExW",                   mw_EnumFontFamiliesExW), /* SW-1624 real font enumeration */
+    ENTRY("GDI32.DLL", "EnumFontFamiliesW",                     mw_EnumFontFamiliesW), /* SW-1624 */
+    ENTRY("GDI32.DLL", "EnumFontFamiliesA",                     mw_EnumFontFamiliesA), /* SW-1624 */
+    ENTRY("GDI32.DLL", "EnumFontsW",                            mw_EnumFontsW), /* SW-1624 */
     ENTRY("GDI32.DLL", "StartDocW",                             mw_StartDocW),
     ENTRY("GDI32.DLL", "StartPage",                             mw_StartPage),
     ENTRY("GDI32.DLL", "EndPage",                               mw_EndPage),

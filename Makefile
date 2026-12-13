@@ -1,6 +1,6 @@
 CC = gcc
-CFLAGS = -O2 -g -Wall -Wno-unused-function -no-pie -Iinclude
-LDFLAGS = -no-pie -ldl -lm -lsqlite3 -lpng -lz -Wl,-Ttext-segment=0x2000000
+CFLAGS = -I/usr/include/freetype2 -O2 -g -Wall -Wno-unused-function -no-pie -Iinclude
+LDFLAGS = -no-pie -ldl -lm -lsqlite3 -lpng -lz -lfreetype -Wl,-Ttext-segment=0x2000000
 
 TARGET = minwin_loader
 SRC = src/loader/loader.c
