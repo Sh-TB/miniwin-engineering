@@ -22493,6 +22493,41 @@ static void mw_band_draw(int y, int W, int H) {
     }
     (void)H;
 }
+/* SW-1625: full control text (UTF-16 store -> UTF-8) rendered multiline via
+ * the FT engine — replaces the 23-char ASCII label cut. Lines split on
+ * \r\n or \n (license texts, paths, messages). */
+static int mw_ft_text_at(MWBmp* S, int x, int y, const char* s, uint32_t col,
+                         int slot, int h); /* fwd: FT block below */
+static int mw_ft_ready(void); /* fwd: FT block below (inits lazily) */
+static void mw_ctl_text(int x, int y, int maxw, int slot, uint32_t col) {
+    if (slot < 0 || slot >= MW_CHILD_MAX) return;
+    char full[300];
+    int fn = 0;
+    for (int k = 0; k < 128 && g_child[slot].text[k] && fn < 295; k++) {
+        uint16_t c = g_child[slot].text[k];
+        if (c == '\r') continue;
+        if (c == '\n') { full[fn++] = '\n'; continue; }
+        if (c == '\t') { full[fn++] = ' '; continue; }
+        if (c >= 0x20 && c < 0x7F) full[fn++] = (char)c;
+        else full[fn++] = '?'; /* non-ASCII collapses (control text is ANSI-ish) */
+    }
+    full[fn] = 0;
+    if (!fn) return;
+    if (mw_ft_ready()) {
+        int lh = 15, ly = y;
+        const char* p = full;
+        while (*p && ly + lh <= y + g_child[slot].rh + lh) {
+            char line[300];
+            int ln = 0;
+            for (; p[ln] && p[ln] != '\n' && ln < 280; ln++) line[ln] = p[ln];
+            line[ln] = 0;
+            mw_ft_text_at(&g_surf, x, ly, line, col, 0, 13);
+            ly += lh;
+            p += ln;
+            if (*p == '\n') p++;
+        }
+    } else mwb_text8(&g_surf, x, y, full, col, 1);
+}
 static void mw_engine_paint_children(void* hwnd) {
     if (!hwnd || !g_surf.px) return;
     /* SW-1275 (SWEEP-055): the dialog-face fill wiped the WHOLE surface on
@@ -22543,13 +22578,83 @@ static void mw_engine_paint_children(void* hwnd) {
             mwb_fill(&g_surf, x, y, 2, h, 0x808080);
             mwb_fill(&g_surf, x, y + h - 2, w, 2, 0xFFFFFF);
             mwb_fill(&g_surf, x + w - 2, y, 2, h, 0xFFFFFF);
-            mwb_text8(&g_surf, x + 6, y + h / 2 - 8, label, 0x000000, 1);
+            mw_ctl_text(x + 6, y + 3, w - 12, i, 0x000000); /* SW-1625 full text */
         } else if (!strcmp(g_child[i].cls, "BUTTON")) {
             mwb_3d(&g_surf, x, y, w, h, 1);
             int tw8 = mwb_textw(label, 1);
             mwb_text8(&g_surf, x + (w - tw8) / 2, y + (h - 8) / 2, label, 0x000000, 1);
         } else if (!strcmp(g_child[i].cls, "STATIC")) {
-            mwb_text8(&g_surf, x + 2, y + 2, label, 0x000000, 1);
+            mw_ctl_text(x + 2, y + 2, w - 4, i, 0x000000); /* SW-1625 full text */
+        } else if (!strcmp(g_child[i].cls, "RICHEDIT") ||
+                   !strcmp(g_child[i].cls, "RichEdit20W") ||
+                   !strcmp(g_child[i].cls, "RichEdit30W") ||
+                   !strcmp(g_child[i].cls, "RichEdit")) {
+            /* SW-1625: rich-edit content — multiline plain-text render of
+             * the WM_SETTEXT payload (disk2vhd64 license = RICHEDIT id 500;
+             * the empty white client was this class falling through). */
+            mwb_fill(&g_surf, x, y, w, h, 0xFFFFFF);
+            mwb_fill(&g_surf, x, y, w, 2, 0x808080);
+            mwb_fill(&g_surf, x, y, 2, h, 0x808080);
+            mwb_fill(&g_surf, x, y + h - 2, w, 2, 0x808080);
+            mwb_fill(&g_surf, x + w - 2, y, 2, h, 0x808080);
+            mw_ctl_text(x + 5, y + 4, w - 10, i, 0x000000);
+        } else if (!strcmp(g_child[i].cls, "SysListView32")) {
+            /* SW-1625: CONTROL CONTENT PAINTING — the item store existed
+             * since SW-976 but nothing painted it (disk2vhd64's license
+             * text and every list pane rendered as an empty box). */
+            MwLvState* lv = mw_lv_state(i);
+            mwb_fill(&g_surf, x, y, w, h, 0xFFFFFF);
+            mwb_fill(&g_surf, x, y, w, 2, 0x808080);
+            mwb_fill(&g_surf, x, y, 2, h, 0x808080);
+            mwb_fill(&g_surf, x, y + h - 2, w, 2, 0x808080);
+            mwb_fill(&g_surf, x + w - 2, y, 2, h, 0x808080);
+            if (lv && lv->cols > 0) { /* header band + column titles */
+                mwb_fill(&g_surf, x + 2, y + 2, w - 4, 17, 0xE0E0E0);
+                int cx = x + 4;
+                for (uint32_t c = 0; c < lv->cols && c < MW_LV_MAXCOL; c++) {
+                    char hdr[48];
+                    int hn = 0;
+                    for (; hn < 40 && lv->coltxt[c][hn]; hn++) {
+                        uint16_t ch = lv->coltxt[c][hn];
+                        hdr[hn] = (ch >= 0x20 && ch < 0x7F) ? (char)ch : '?';
+                    }
+                    hdr[hn] = 0;
+                    int cw = (lv->colw[c] > 0) ? lv->colw[c] : 90;
+                    if (c) mwb_fill(&g_surf, cx, y + 2, 1, 16, 0xB0B0B0);
+                    if (mw_ft_ready()) mw_ft_text_at(&g_surf, cx + 3, y + 4, hdr,
+                                                     0x000000, 0, 12);
+                    else mwb_text8(&g_surf, cx + 3, y + 5, hdr, 0x000000, 1);
+                    cx += cw;
+                    if (cx >= x + w - 8) break;
+                }
+            }
+            if (lv) { /* item rows: subitems at their column x offsets */
+                int rowh = 15;
+                int iy = y + 2 + ((lv->cols > 0) ? 18 : 2);
+                for (uint32_t r = 0; r < lv->items && iy + rowh <= y + h - 2;
+                     r++, iy += rowh) {
+                    int cx = x + 4;
+                    for (int c = 0; c < MW_LV_MAXSUB; c++) {
+                        if (!lv->txt[r][c][0]) continue;
+                        char it[48];
+                        int nn = 0;
+                        for (; nn < 40 && lv->txt[r][c][nn]; nn++) {
+                            uint16_t ch = lv->txt[r][c][nn];
+                            it[nn] = (ch >= 0x20 && ch < 0x7F) ? (char)ch : '?';
+                        }
+                        it[nn] = 0;
+                        int cw = (c < MW_LV_MAXCOL && lv->colw[c] > 0)
+                                 ? lv->colw[c] : 90;
+
+                        if (mw_ft_ready())
+                            mw_ft_text_at(&g_surf, cx + 1, iy + 1, it,
+                                          0x000000, 0, 12);
+                        else mwb_text8(&g_surf, cx, iy + 3, it, 0x000000, 1);
+                        cx += cw;
+                        if (cx >= x + w - 8) break;
+                    }
+                }
+            }
         } else if (!strcmp(g_child[i].cls, "TOOLBAR") && g_child[i].tb_nbtn > 0) {
             /* SW-1520 raised button row; SW-1583 real art: when the guest set
              * an image list (TB_SETIMAGELIST) each button draws its OWN icon
@@ -25114,6 +25219,38 @@ static int mw_ft_text_utf8(MWBmp* S, int x, int y, const char* s, uint32_t col) 
 }
 /* active-state query for the text call sites */
 static int mw_ft_active(void) { return g_ft_cur_slot >= 0 && mw_ft_face(g_ft_cur_slot) != NULL; }
+/* SW-1625: lazy-init probe for the control compositor (runs before the
+ * guest selects any font) */
+static int mw_ft_ready(void) { mw_ft_init(); return g_ft_lib != NULL; }
+
+/* SW-1625: control-content rendering with an EXPLICIT face+height — does
+ * NOT touch the guest font state (dialogs/listviews have no guest-selected
+ * font; real Windows uses the dialog font DEFAULT_GUI_FONT ≈ 8pt Tahoma).
+ * y = TOP of the text line. Returns the advance width. */
+static int mw_ft_text_at(MWBmp* S, int x, int y, const char* s, uint32_t col,
+                         int slot, int h) {
+    FT_Face f = mw_ft_face(slot);
+    if (!f) return 0;
+    mw_ft_set_px(f, h);
+    int asc = (int)(f->size->metrics.ascender >> 6);
+    int baseline = y + asc;
+    int pen_x = x;
+    for (const char* p = s; *p; ) {
+        uint32_t cp;
+        int n = mw_ft_utf8_cp(p, &cp);
+        if (!n) { pen_x += h / 2; p++; continue; }
+        FT_Face g2 = mw_ft_face_for_cp(f, cp, slot);
+        if (g2 && !FT_Load_Char(g2, cp, FT_LOAD_RENDER)) {
+            FT_GlyphSlot gl = g2->glyph;
+            if (gl->bitmap.buffer)
+                mwb_ft_blend(S, pen_x + (int)(gl->bitmap_left),
+                             baseline - (int)(gl->bitmap_top), &gl->bitmap, col);
+            pen_x += (int)(gl->advance.x >> 6);
+        } else pen_x += h / 2;
+        p += n;
+    }
+    return pen_x - x;
+}
 
 /* ---- SW-1624: REAL font enumeration — GDI's EnumFontFamilies family.
  * Real Windows enumerates C:\Windows\Fonts (+ the registry Fonts key);

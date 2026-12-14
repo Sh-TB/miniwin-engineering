@@ -271,3 +271,21 @@ titlebar readable but license client area still blank => NEXT base item
 SW-1625: common-controls CONTENT painting (static/richedit/listview item
 text) — controls currently paint frames only, their text payload never
 reaches TextOut.
+
+
+## SWEEP-123: SW-1625 control-content painting, phase 1 (2026-12-14)
+Diagnosis: disk2vhd64's license text lives in a DIALOG-TEMPLATE RICHEDIT
+child (trace: "[GUI] dlg child id=500 cls=RICHEDIT -> 0x30005"); bginfo64's
+panes are SysListView32 children. Implemented (all built, bginfo64 verified
+no regression): mw_ft_text_at (explicit face+height glyph render, does not
+touch guest font state), mw_ft_ready lazy probe, mw_ctl_text (full 128-wchar
+UTF-16 store -> multiline UTF-8 via FT 13px, replaces the old 23-char ASCII
+label cut), compositor branches for RICHEDIT (4 class spellings), STATIC and
+EDIT switched to mw_ctl_text full text, SysListView32 content paint (header
+band from LVM_INSERTCOLUMN store + item rows from the SW-976 item store with
+column x offsets). OPEN (next hop): mw_engine_paint_children is not invoked
+for the disk2vhd64 license DIALOG at all — its client stays white (window
+class background), children 0x30001-5 registered but never composited. Next
+step: find why the dlg-child dialog misses the paint call (parent==hwnd
+mismatch or the dump path only composites the main window), then the
+RICHEDIT/LV branches fire and the license text appears.
