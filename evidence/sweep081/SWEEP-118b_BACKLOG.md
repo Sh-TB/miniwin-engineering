@@ -313,3 +313,12 @@ stable). OPEN: bginfo64's left pane stays white (its list container is a
 different hwnd than the composited children — needs the same parent-set
 audit for nested dialogs); memory of the fix: compositor idempotent,
 16-parent cap per paint arm.
+
+Sweep-124 addendum — third-program breadth check (per the new rule, 1-2
+per round; this round verified three): rammap64 1->15 FRAMES with
+SysListView32 column headers PAINTED (Path/Total/Standby/Modified) — the
+LV header render generalizes across apps (disk2vhd64 + rammap64 both show
+headers). procmon64 EXIT rc=1 frames=0: driver-dependent early exit, a
+DIFFERENT failure class (needs procmon driver emulation study — banked as
+SW-1626 candidate, not a paint issue). OPEN from the main fix: bginfo64's
+left pane (nested dialog container) — same parent-set audit applies.
