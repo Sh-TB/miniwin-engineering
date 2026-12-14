@@ -22446,11 +22446,22 @@ static void* mw_icon_store(int w, int h, const uint8_t* bgra) {
 static int mw_ft_ready(void);
 static int mw_ft_text_utf8(MWBmp* S, int x, int y, const char* s, uint32_t col);
 static int mw_ft_width_utf8(const char* s, int* ascent, int* descent, int* lineh);
+/* SW-1627b: horizontal text clip (real Windows clips labels to the
+ * control face); consumed by mwb_ft_blend, reset by the caller. */
+static int g_ft_clip_x0 = -1, g_ft_clip_x1 = -1;
+/* SW-1627d: caller-forced pixel height (short buttons fit the glyph in
+ * the face instead of overflowing — real Windows picks a 12px face for
+ * small controls). -1 = auto (8 + 5*scale). */
+static int g_ft_force_h = -1;
 static void mwb_text8(MWBmp* b, int x, int y, const char* s, uint32_t c, int scale) {
     if (mw_ft_ready()) {
         int save_slot = g_ft_cur_slot, save_h = g_ft_cur_h;
         g_ft_cur_slot = 0;                        /* engine GUI sans face */
-        g_ft_cur_h = 13 * (scale > 0 ? scale : 1); /* real-dialog pixel size */
+        /* SW-1627: real-dialog pixel size; scale 1 -> 13px (8pt @96dpi),
+         * scale 2 (caption) -> 18px. Keeps the glyph inside its row.
+         * SW-1627d: g_ft_force_h wins when a short control must fit. */
+        g_ft_cur_h = (g_ft_force_h > 0) ? g_ft_force_h
+                                        : 8 + 5 * (scale > 0 ? scale : 1);
         mw_ft_text_utf8(b, x, y, s, c);
         g_ft_cur_slot = save_slot; g_ft_cur_h = save_h;
         return;
@@ -22594,11 +22605,21 @@ static void mw_engine_paint_children(void* hwnd) {
             if (x + w > g_surf.w) w = g_surf.w - x;
             if (y + h > g_surf.h) h = g_surf.h - y;
         }
-        /* ASCII label from the UTF-16 store */
-        char label[24]; int li = 0;
-        for (; li < 23 && g_child[i].text[li]; li++) {
-            uint16_t c = g_child[i].text[li];
-            label[li] = (c >= 0x20 && c < 0x7F) ? (char)c : '?';
+        /* label from the UTF-16 store — SW-1627c: encode as UTF-8 so the
+         * FreeType path can draw non-ASCII labels (CJK/©/…) instead of
+         * the '?' placeholder that made text look broken. */
+        char label[48]; int li = 0;
+        for (int ti = 0; ti < 23 && g_child[i].text[ti] && li < 46; ti++) {
+            uint32_t c = g_child[i].text[ti];
+            if (c < 0x80) label[li++] = (char)c;
+            else if (c < 0x800) {
+                label[li++] = (char)(0xC0 | (c >> 6));
+                label[li++] = (char)(0x80 | (c & 0x3F));
+            } else {
+                label[li++] = (char)(0xE0 | (c >> 12));
+                label[li++] = (char)(0x80 | ((c >> 6) & 0x3F));
+                label[li++] = (char)(0x80 | (c & 0x3F));
+            }
         }
         label[li] = 0;
         if (!strcmp(g_child[i].cls, "EDIT")) {
@@ -22611,8 +22632,27 @@ static void mw_engine_paint_children(void* hwnd) {
             mw_ctl_text(x + 6, y + 3, w - 12, i, 0x000000); /* SW-1625 full text */
         } else if (!strcmp(g_child[i].cls, "BUTTON")) {
             mwb_3d(&g_surf, x, y, w, h, 1);
-            int tw8 = mwb_textw(label, 1);
-            mwb_text8(&g_surf, x + (w - tw8) / 2, y + (h - 8) / 2, label, 0x000000, 1);
+            /* SW-1627a: real Windows hides the '&' accelerator in button
+             * labels ('&&' escapes a literal '&'); we draw the plain text. */
+            char lab2[48]; int ai = 0, bi = 0;
+            for (; bi < 46 && label[bi]; bi++) {
+                if (label[bi] == '&') {
+                    if (label[bi + 1] == '&') { lab2[ai++] = '&'; bi++; continue; }
+                    if (label[bi + 1]) continue; /* hide, underline is next */
+                    break;
+                }
+                lab2[ai++] = label[bi];
+            }
+            lab2[ai] = 0;
+            /* SW-1627d: fit the glyph height inside short button faces */
+            g_ft_force_h = (h < 17 && h > 6) ? h - 4 : -1;
+            int tw8 = mwb_textw(lab2, 1);
+            /* SW-1627b: center with the real glyph metrics and CLIP to the
+             * button face — labels no longer spill into neighbours. */
+            g_ft_clip_x0 = x + 2; g_ft_clip_x1 = x + w - 3;
+            mwb_text8(&g_surf, x + (w - tw8) / 2, y + (h - g_ft_force_h) / 2,
+                      lab2, 0x000000, 1);
+            g_ft_clip_x0 = g_ft_clip_x1 = -1; g_ft_force_h = -1;
         } else if (!strcmp(g_child[i].cls, "STATIC")) {
             mw_ctl_text(x + 2, y + 2, w - 4, i, 0x000000); /* SW-1625 full text */
         } else if (!strcmp(g_child[i].cls, "RICHEDIT") ||
@@ -22892,7 +22932,8 @@ static int mwb_textw(const char* s, int scale) {
     if (mw_ft_ready()) {
         int save_slot = g_ft_cur_slot, save_h = g_ft_cur_h;
         g_ft_cur_slot = 0;
-        g_ft_cur_h = 13 * (scale > 0 ? scale : 1);
+        g_ft_cur_h = (g_ft_force_h > 0) ? g_ft_force_h
+                                        : 8 + 5 * (scale > 0 ? scale : 1);
         int w = mw_ft_width_utf8(s, 0, 0, 0);
         g_ft_cur_slot = save_slot; g_ft_cur_h = save_h;
         return w;
@@ -25220,6 +25261,9 @@ static void mwb_ft_blend(MWBmp* b, int x0, int y0, FT_Bitmap* bm, uint32_t col) 
         for (int c = 0; c < (int)bm->width; c++) {
             int x = x0 + c;
             if (x < 0 || x >= b->w) continue;
+            /* SW-1627b: control-face clip (button labels must not spill) */
+            if (g_ft_clip_x0 >= 0 && (x < g_ft_clip_x0 || x > g_ft_clip_x1))
+                continue;
             uint8_t cov = (bm->pitch > 0) ? row[c] : 0;
             if (!cov) continue;
             uint32_t dst = mwb_get(b, x, y);
