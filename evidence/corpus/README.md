@@ -20,3 +20,17 @@ minimum; campaign rounds file issues for each batch.
 Infra: `scripts/corpus_batch.sh` (run→frame→PNG) +
 `scripts/mk_issue.py` (REST issue with raw.githubusercontent image).
 Build under test: SW-1625 phase 2 paint-chain fix (5cbc568+).
+
+
+## SWEEP-126: wine-reference campaign (dual-image issues #32-#47)
+Wine 9.0 (Kron4ek, wine64 no-root) + Xvfb :77 + ffmpeg x11grab captured
+16 corpus apps; 12/16 render the Sysinternals EULA dialog with FULL text
+(reference baseline). Issues #32-#47 embed BOTH wine and our-engine
+renders with sha256 round-trip verification. Wine tracker:
+scripts/wine_tracker.sh; issue factory: scripts/mk_issue2.py.
+Engine-side renders for the same apps: evidence/our/.
+Handoff: docs/handoff/HANDOFF.md.
+| #32 adexplorer64 | #33 accessenum | #34 adinsight | #35 bginfo64 |
+| #36 cacheset | #37 cpustres64 | #38 desktops64 | #39 disk2vhd64 |
+| #40 hex2dec64 | #41 junction64 | #42 livekd64 | #43 logonsessions64 |
+| #44 portmon | #45 rammap64 | #46 regjump | #47 shareenum |
