@@ -47,3 +47,19 @@
 2. Re-run the 4 black tiles (adexplorer64/accessenum/regjump/shareenum)
    under wine with 40s+ capture window.
 3. Drive #32-#47 findings into SW-tagged backlog items.
+
+
+## SWEEP-127 (big-app campaign, 2026-12-14)
+- Wine 12.0-rc2 downloaded (workspace/dl) but SIGSYS core-dumps on kernel
+  5.10.134 — ENVIRONMENT BLOCKER, wine-9.0 is the working build.
+- WinRAR 7.12: /S install -> installed -> RUN: full GUI (toolbar, live
+  Z: ListView of the sandbox fs, status bar). evidence/wine12/winrar_app.png
+- Notepad++ 8.8.2: portable run (installer assets 404) — editor + real
+  update dialog. evidence/wine12/npp_app.png
+- 7zip/VLC/Notepad3/IDM: silent /S did not complete under wine9 in the
+  12s+100s window (setup2 frames captured) — next coder: longer waits +
+  per-installer switches (VLC: /S works but slow first run; IDM: /S /v /q).
+- Issues #48-#53 (dual-frame, sha256 round-trip), tracker in
+  evidence/corpus/README.md. Pattern to port (SW items): GFX-2 fonts,
+  SW-1625 phase 3 per-child WM_PAINT, CRT bootstrap (NPP #24), PE32
+  (WOW64-1 #19 for IDM).

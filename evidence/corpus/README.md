@@ -34,3 +34,7 @@ Handoff: docs/handoff/HANDOFF.md.
 | #36 cacheset | #37 cpustres64 | #38 desktops64 | #39 disk2vhd64 |
 | #40 hex2dec64 | #41 junction64 | #42 livekd64 | #43 logonsessions64 |
 | #44 portmon | #45 rammap64 | #46 regjump | #47 shareenum |
+
+| 48 winrar | install+RUN ✅ | 49 npp | RUN ✅ (portable) | 50 vlc | INSTFAIL |
+| 51 7zip | INSTFAIL | 52 notepad3 | INSTFAIL | 53 idm | INSTFAIL |
+Wine 12.0-rc2: SIGSYS on kernel 5.10 (blocker recorded); wine9 used.
