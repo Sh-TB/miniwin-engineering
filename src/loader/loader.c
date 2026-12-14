@@ -22434,7 +22434,27 @@ static void* mw_icon_store(int w, int h, const uint8_t* bgra) {
     }
     return 0;
 }
+/* SW-1627 (GFX-2 phase 2, Wine-pattern port): the engine's default text
+ * path draws REAL FreeType glyphs instead of the 8x8 bitmap font — this is
+ * what Wine does (a real font engine) and the #1 "why Wine looks like
+ * Windows and we looked like Windows 98" item. The SW-1624 faces (slot 0 =
+ * GUI sans, CJK fallback) were already in place for guest TextOut; the
+ * control compositor (STATIC/LV headers/buttons/dialog labels) just never
+ * routed through them. Guest font state is saved/restored so the compositor
+ * cannot clobber a face the guest selected. Legacy font8x8 stays as the
+ * no-FT fallback. */
+static int mw_ft_ready(void);
+static int mw_ft_text_utf8(MWBmp* S, int x, int y, const char* s, uint32_t col);
+static int mw_ft_width_utf8(const char* s, int* ascent, int* descent, int* lineh);
 static void mwb_text8(MWBmp* b, int x, int y, const char* s, uint32_t c, int scale) {
+    if (mw_ft_ready()) {
+        int save_slot = g_ft_cur_slot, save_h = g_ft_cur_h;
+        g_ft_cur_slot = 0;                        /* engine GUI sans face */
+        g_ft_cur_h = 13 * (scale > 0 ? scale : 1); /* real-dialog pixel size */
+        mw_ft_text_utf8(b, x, y, s, c);
+        g_ft_cur_slot = save_slot; g_ft_cur_h = save_h;
+        return;
+    }
     for (; *s; s++, x += 8 * scale) {
         uint8_t ch = (uint8_t)*s;
         if (ch > 0x7F) ch = '?';
@@ -22865,7 +22885,20 @@ static void mwb_text_face(MWBmp* b, int x, int y, const char* s, uint32_t c) {
         }
     }
 }
-static int mwb_textw(const char* s, int scale) { return (int)strlen(s) * 8 * scale; }
+static int mwb_textw(const char* s, int scale) {
+    /* SW-1627: match the drawn glyphs — FT advance widths when the real
+     * font engine is up, legacy 8px grid otherwise. Layout callers
+     * (right-justify/center) stay consistent with mwb_text8. */
+    if (mw_ft_ready()) {
+        int save_slot = g_ft_cur_slot, save_h = g_ft_cur_h;
+        g_ft_cur_slot = 0;
+        g_ft_cur_h = 13 * (scale > 0 ? scale : 1);
+        int w = mw_ft_width_utf8(s, 0, 0, 0);
+        g_ft_cur_slot = save_slot; g_ft_cur_h = save_h;
+        return w;
+    }
+    return (int)strlen(s) * 8 * scale;
+}
 static void mwb_circle(MWBmp* b, int cx, int cy, int r, uint32_t c) {
     for (int j = -r; j <= r; j++)
         for (int i = -r; i <= r; i++)
