@@ -77,3 +77,16 @@
   + sha256 round-trip: issuecomment-7711560780. Commit cee33e6.
 - Banked: SW-1627a accelerator-& handling; SW-1627b narrow-button
   clipping; SW-1625 phase 3 per-child WM_PAINT (next).
+
+
+## SWEEP-129 (SW-1627a/b/c/d polish — wine-vs-ours gate, 2026-12-14)
+- Same-program gate disk2vhd64: wine9 (EULA stage) vs ours (main stage)
+  side-by-side -> shared elements ~80 pct aligned. evidence/wine-vs-ours/.
+- Fixed our way: accelerator-& hiding (&&=literal), label clip
+  (g_ft_clip_x0/x1 in mwb_ft_blend), UTF-16->UTF-8 labels (real CJK),
+  g_ft_force_h height-fit for short buttons, height map 8+5*scale.
+- NEW: SysListView32 column headers painted (Volume/Label/Size/Free/...).
+- Wine gate FINAL: 12.0-rc2 AND 11.0 (and 10.2) all SIGSYS — Seccomp
+  filter on kernel 5.10.134 (no root). wine-9.0 = newest working build.
+  Do NOT retry wine>=10 on this sandbox.
+- Issue #12 evidence comment: issuecomment-7712100576. Commit a05d6e3.
