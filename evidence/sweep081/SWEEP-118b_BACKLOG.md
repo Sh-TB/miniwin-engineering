@@ -289,3 +289,27 @@ class background), children 0x30001-5 registered but never composited. Next
 step: find why the dlg-child dialog misses the paint call (parent==hwnd
 mismatch or the dump path only composites the main window), then the
 RICHEDIT/LV branches fire and the license text appears.
+
+
+## SWEEP-124: SW-1625 phase 2 — the paint-chain fix (2026-12-14)
+Root cause of the white license client: the compositor (paint_children)
+was only reachable via UpdateWindow; disk2vhd64's modeless license dialog
+(0x10002, guest proc) never called it, and mw_DefWindowProcW had NO
+WM_PAINT case. Fix, two prongs: (1) DefWindowProcW WM_PAINT ->
+mw_engine_paint_children(hwnd) — the real Win32 default (standard controls
+are painted by the system when the proc does not handle WM_PAINT);
+(2) pump paint-arming branch composites children of EVERY child-bearing
+parent hwnd (guests whose proc swallows WM_PAINT are covered too).
+USER RULE (from this sweep on): verify EVERY fix on 1-2 programs per
+round, never a single one. MEASURED (both programs, per rule):
+disk2vhd64 1->2 frames — license dialog PASSED, MAIN window now fully
+composited with REAL text: statics (Disk2vhd v2.02, Copyright 2009-2021
+Mark Russinovich, sysinternals.com), VHD File name EDIT with the real
+.vhdx path, SysListView32 headers (Volume/Label/Size/Free/Space
+Required) + buttons (&Prepare/&Use Vhdx/&Use Volume Shadow Copy/&Help/
+&Create/&Cancel/&Close) — first full-dialog real-text frame in project
+history. bginfo64 3->4 frames, no regression (buttons readable, layout
+stable). OPEN: bginfo64's left pane stays white (its list container is a
+different hwnd than the composited children — needs the same parent-set
+audit for nested dialogs); memory of the fix: compositor idempotent,
+16-parent cap per paint arm.

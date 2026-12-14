@@ -22055,6 +22055,16 @@ __attribute__((ms_abi)) long long mw_DefWindowProcW(void* hwnd, uint32_t msg,
         MW_TRACE("DefWindowProc(WM_SETICON type=%zu) -> stored", (size_t)wp);
         return 0;
     }
+    /* SW-1625 (SWEEP-123): WM_PAINT defaults — real Windows DefWindowProc
+     * paints the standard controls of any window whose proc did not handle
+     * WM_PAINT (disk2vhd64's modeless license dialog 0x10002: guest proc
+     * never called UpdateWindow, the pump delivers WM_PAINT to the
+     * top-level hwnd, nothing composited the RICHEDIT/STATIC children ->
+     * white client). The compositor no-ops for childless windows. */
+    if (msg == 0x000Fu) {                                       /* WM_PAINT */
+        mw_engine_paint_children(hwnd);
+        return 0;
+    }
     return 0;
 }
 __attribute__((ms_abi)) long long mw_DefWindowProcA(void* hwnd, uint32_t msg,
@@ -23896,6 +23906,26 @@ static int mw_gui_next_event(void* msg, void* hwnd, int consume, const char* api
              * window proc is guest-owned, until exhausted. */
             g_child_paint_round = 1;
             g_child_paint_cursor = 0;
+            /* SW-1625 (SWEEP-123) prong 2: composite the engine-owned
+             * children of EVERY child-bearing parent hwnd now — guests that
+             * neither call UpdateWindow nor chain DefWindowProc (modeless
+             * dialogs whose proc swallows WM_PAINT) still get their
+             * RICHEDIT/STATIC/BUTTON/LV content on the surface. The
+             * compositor no-ops for childless windows. */
+            {
+                void* seen[16];
+                int nseen = 0;
+                for (int ci = 0; ci < MW_CHILD_MAX; ci++) {
+                    if (!g_child[ci].live) continue;
+                    void* par = g_child[ci].parent;
+                    int dup = 0;
+                    for (int k = 0; k < nseen; k++)
+                        if (seen[k] == par) { dup = 1; break; }
+                    if (dup) continue;
+                    if (nseen < 16) seen[nseen++] = par;
+                    mw_engine_paint_children(par);
+                }
+            }
         }
         mw_gui_fill_msg(msg, h, 0x000Fu, 0, 0);
         if (consume) MW_TRACE("[GUI-EVENT] #%d %s -> WM_PAINT", g_delivered, api);
