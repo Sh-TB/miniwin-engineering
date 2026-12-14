@@ -19,6 +19,7 @@ def token():
                          capture_output=True, text=True).stdout.strip()
     # https://USER:TOKEN@github.com/...
     mid = url.split("@")[0]
+    mid = mid.replace("https://", "").replace("http://", "")
     return mid.split(":", 1)[1]
 
 
