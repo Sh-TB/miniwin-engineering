@@ -1,0 +1,15 @@
+name	WinRAR712
+arch	x64
+desc	WinRAR 7.12 installed exe (from wine-prefix install)
+source_url	https://www.rarlab.com/rar/winrar-x64-712.exe
+source_sha256	7415b18099d47a37d187e6c94371ae81b2e600c412b215704d709348d331a3a4
+artifact	artifacts/portable/dl/WinRAR712.exe
+unpack	none
+exe	artifacts/portable/dl/WinRAR712.exe
+args	
+runs	3
+timeout	90
+keys	37,38,39,40,13
+mouse	150,150
+known	NEW
+note	wine-installed binary reused as engine corpus input

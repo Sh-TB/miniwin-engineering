@@ -1,0 +1,15 @@
+name	npp882
+arch	x64
+desc	Notepad++ 8.8.2 portable exe
+source_url	https://github.com/NotepadPlusPlus/npp/releases/tag/v8.8.2
+source_sha256	ad0ac92587839e6f802b43e5eba46a4314da2075608bbc484201a56c8c4b4b5f
+artifact	artifacts/portable/dl/npp882.exe
+unpack	none
+exe	artifacts/portable/dl/npp882.exe
+args	
+runs	3
+timeout	90
+keys	37,38,39,40,13
+mouse	150,150
+known	NEW
+note	UCRT fastfail regression target issue 24
