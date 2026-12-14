@@ -63,3 +63,17 @@
   evidence/corpus/README.md. Pattern to port (SW items): GFX-2 fonts,
   SW-1625 phase 3 per-child WM_PAINT, CRT bootstrap (NPP #24), PE32
   (WOW64-1 #19 for IDM).
+
+
+## SWEEP-128 (SW-1627: the Wine pattern ported into OUR code, 2026-12-14)
+- mwb_text8/mwb_textw (the engine default text path used by the control
+  compositor: STATIC/LV headers/buttons/dialog labels) now route through
+  the SW-1624 FreeType engine (13px GUI sans, CJK fallback, UTF-8,
+  guest-state save/restore). font8x8 remains the no-FT fallback.
+- This is the direct 'Wine does it -> we now do it' port: real font
+  engine, NOT a copy of Wine's code — our own faces/cache/blend.
+- VERIFIED on 2 programs: disk2vhd64 (©, title, paths, buttons) +
+  bginfo64 (button labels, no regression). Issue #12 comment with frames
+  + sha256 round-trip: issuecomment-7711560780. Commit cee33e6.
+- Banked: SW-1627a accelerator-& handling; SW-1627b narrow-button
+  clipping; SW-1625 phase 3 per-child WM_PAINT (next).
