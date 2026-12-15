@@ -51,3 +51,25 @@
 - UCRT fastfail برای NPP (#24) — مرحله بعدِ CRT
 - cpu32/PE32 برای IDM (#19)
 - wine12 روی prefix آماده: تست اجرای عادی بدون tracer (اگر بوت full-trace کامل شود)
+
+
+## SWEEP-131 (2026-12-14, small-programs dual round)
+- Sandbox recycle wiped extracted wine builds + artifacts/: re-extracted
+  wine9/wine12 from archives (wine-dl/wine.tar.xz, dl/wine12.tar.xz);
+  artifacts re-downloaded per-manifest (sha256 matched). LESSON: binary
+  caches live outside git — re-extract on every session.
+- WinRAR 7.12 reference re-established: /S install -> run -> app frame
+  nonwhite 0.55 (evidence/wine12/winrar_app.png).
+- Small dual round: advancedrun/appcrashview/autologon64.
+  - wine9 side first captures CONTAMINATED by a leftover WinRAR window
+    (wine64 -k does not kill; nonwhite identical 0.54 x3 = same stale
+    frame). Fix: pkill -f wineserver between apps. autologon64 clean
+    recapture = 0.594 (EULA dialog).
+  - ours: autologon64 PASS_LAUNCH_RENDER (messagebox_1.bmp — real error
+    dialog with guest text/icon); advancedrun/appcrashview EXIT rc=1
+    (zip-unpack path — next SW item: NirSoft zip layout in unpacker).
+  - comparison sheet: evidence/wine-vs-ours/autologon64_cmp.png
+    (wine=EULA stage, ours=registry-error stage — stage differs, both
+    render their own guest-owned content).
+- wine12 boot under full trace: still slow (prefix not ready this turn);
+  scripts/wine12_boot_traced.sh stays the entry point.
