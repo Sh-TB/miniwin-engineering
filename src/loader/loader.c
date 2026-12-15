@@ -26230,13 +26230,13 @@ static void mw_dialog_create_children(void* dlg, const void* tmpl) {
         uint16_t id = it[8];
         const uint16_t* cls = it + 9;
         int sc = 0;
+        uint16_t wname[16] = {0}; /* SW-1682: hoisted — unknown classes need it too */
         if (cls[0] == 0xFFFFu) {
             uint16_t o = cls[1];
             /* SW-1360b: 0x85 -> 0x8E (comctl ordinals: toolbar..progress) —
              * the EX walker already mapped the wider range; align it here. */
             if (o >= 0x80u && o <= 0x8Eu) sc = (int)o;
         } else {
-            uint16_t wname[16] = {0};
             for (int k = 0; k < 15 && cls[k]; k++) wname[k] = cls[k];
             sc = mw_sysclass_w((const void*)wname);
         }
@@ -26254,8 +26254,25 @@ static void mw_dialog_create_children(void* dlg, const void* tmpl) {
             MW_TRACE("[GUI] dlg child id=%lu cls=%s -> %p",
                      (unsigned long)id, mw_sysclass_name(sc), h);
         } else {
-            MW_TRACE("[GUI] dlg child id=%lu class unrecognized (skipped)",
-                     (unsigned long)id);
+            /* SW-1682 (SWEEP-134): Wine DIALOG_CreateControls32 does NOT skip
+             * unknown-class template items — it passes the class name to
+             * CreateWindow; guest-registered classes dispatch to the guest
+             * proc (SW-1334 path inside mw_CreateWindowExW), and only a truly
+             * unregistered class fails with a warning while the dialog
+             * continues. MiniWin skipped them, so GetDlgItem(id) returned
+             * NULL and guests dereferenced it as a struct:
+             *   adexplorer64 RVA 0x1da85  mov [rax+8],esi with RAX=0
+             *   (trace: GetDlgItem(id=1002) -> NULL (no such control))
+             *   winobj64  RVA 0x2f175  mov r8,[rax] with RAX=0
+             * Route unknown classes through the REAL CreateWindowExW path
+             * (registered-class lookup, mint children, {parent,id=hmenu}
+             * registration) instead of dropping the item. */
+            void* h = mw_CreateWindowExW(0, (const void*)wname,
+                (const void*)(txt ? (const void*)txt : (const void*)L""),
+                ((uint32_t)it[0] | ((uint32_t)it[1] << 16)) | 0x50000000u, /* WS_CHILD|WS_VISIBLE */
+                0, 0, 0, 0, dlg, (void*)(uintptr_t)id, NULL, NULL);
+            MW_TRACE("[GUI] dlg child id=%lu guestclass -> %p (SW-1682)",
+                     (unsigned long)id, h);
         }
         const uint16_t* after = mw_szorord_next(ttl);
         uint16_t extra = after[0];

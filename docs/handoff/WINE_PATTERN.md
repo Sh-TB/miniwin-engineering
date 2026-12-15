@@ -124,3 +124,24 @@
 - THREE-IMAGE CONTRACT: not yet completed for any app — Image A (WinRAR
   wine ref) saved (winrar712_wine_ref_A.png); Image B engine baseline =
   crash diagnostic; Image C pending the decoder fix. Recorded honestly.
+
+
+## SWEEP-134 (2026-12-15) — eight FRONTIER labels were NOT one decoder bug
+- Reproduction split them: G1 dialog-children NULL (adexplorer64 winobj64
+  disk2vhd64 tcpview64 notepad2mod) — mw_dialog_create_children SKIPPED
+  template items with non-sysclass names ("class unrecognized (skipped)")
+  -> GetDlgItem(id)->NULL -> guest struct write crash. Wine contract
+  (dlls/user32/dialog.c DIALOG_CreateControls32): every item goes through
+  CreateWindow; only a truly missing class fails per-item.
+  FIX SW-1682 (loader.c ~26256): unknown classes route through the real
+  mw_CreateWindowExW path (registered-class lookup, {parent,id=hmenu}).
+  RESULT: 5/8 recovered; adexplorer64 renders 2 frames (FRAME_STABLE,
+  sha 68cb2eab11c973b7); winobj64/disk2vhd64 clean rc=0; tcpview64/
+  notepad2mod clean rc=1. Regression 3/3 (desktops64 rc pattern stable;
+  autologon64 + bginfo64 fresh frames post-fix). regtest:
+  scripts/regtest_sw1682.sh (PASS).
+- G2 heap read: cpustres64 (+rammap64) RIP 0x20ce093 mov eax,[rbx] inside
+  emulated heap — OPEN. G3: WinRAR712 NULL+5 emulated-ntdll-heap — OPEN.
+- Full details: docs/diagnostics/DECODER_INVESTIGATION.md; corrected
+  campaign report: evidence/tracker/campaign_report_S134_corrected.csv
+  (original preserved as campaign_report_S133_original.csv).
