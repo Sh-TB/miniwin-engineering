@@ -6850,10 +6850,38 @@ static char* w3_normalize_path(char* p) {
          * cwd-relative per SW-1234. */
         char tmp[1024];
         int k = snprintf(tmp, sizeof(tmp), "%s/%s", g_mw_drive_cwd(), r);
+        /* SW-1701 (M137/WinRAR panel): for WILDCARD enumerations the SW-1509
+         * probe stat()ed the full pattern ("...\dl\*") which stat() can
+         * never resolve -> have_abs always 0 -> every drive-absolute panel
+         * listing fell back cwd-relative into a nonexistent dir ->
+         * ERROR_PATH_NOT_FOUND -> EMPTY file panel (WinRAR, and the same
+         * class in 7-Zip/everything/TotalCmd). Wine contract
+         * (dlls/ntdll/unix/file.c nt_to_unix_layout): "C:\dir\*" enumerates
+         * the dir mapped from C:\dir — probe the DIRECTORY part, never the
+         * pattern. Same for the abs probe. */
+        char rel_dir[1024], abs_dir[1024];
+        const char* probe_rel = r;
+        const char* probe_abs = r0;
+        if (strpbrk(r, "*?")) {
+            const char* s = strrchr(r, '/');
+            if (s && s != r) {
+                size_t n = (size_t)(s - r);
+                if (n < sizeof(rel_dir)) { memcpy(rel_dir, r, n); rel_dir[n] = 0; probe_rel = rel_dir; }
+            }
+        }
+        if (strpbrk(r0, "*?")) {
+            const char* s = strrchr(r0, '/');
+            if (s && s > r0 + 1) {
+                size_t n = (size_t)(s - r0);
+                if (n < sizeof(abs_dir)) { memcpy(abs_dir, r0, n); abs_dir[n] = 0; probe_abs = abs_dir; }
+            }
+        }
         if (k > 0 && k < (int)sizeof(tmp)) {
             struct stat st_rel, st_abs;
-            int have_rel = (stat(tmp, &st_rel) == 0);
-            int have_abs = (r0[0] == '/') && (stat(r0, &st_abs) == 0);
+            int have_rel = (stat(probe_rel[0] ? probe_rel : "/", &st_rel) == 0 &&
+                            !(probe_rel != r && !S_ISDIR(st_rel.st_mode)));
+            int have_abs = (probe_abs[0] == '/') && (stat(probe_abs, &st_abs) == 0) &&
+                            !(probe_abs != r0 && !S_ISDIR(st_abs.st_mode));
             if (!have_rel && have_abs)
                 snprintf(p, 1024, "%s", r0);  /* SW-1509 measured escape */
             else

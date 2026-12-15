@@ -2,19 +2,16 @@
  "slot": "003-totalcmd",
  "wine": {
   "sha256": "576e067a1e451af2f56e68991cdad295d12ec8e928f4a03ec0ae944229f3fa9a",
-  "nonwhite": 0.9651,
-  "width": 1024,
-  "height": 768,
-  "source": "x11grab Xvfb"
+  "stddev": 78.8,
+  "verdict": "WINE_RENDER_CONFIRMED"
  },
  "miniwin": {
   "sha256": null,
   "nonwhite": null,
-  "width": 0,
-  "height": 0,
-  "source": "GDI-FRAME"
+  "verdict": "MINIWIN_EXECUTED"
  },
  "diff": {
-  "error": "missing images"
- }
+  "error": "pair incomplete"
+ },
+ "updated_utc": "2026-12-15T19:13:14.425499+00:00"
 }

@@ -1,0 +1,969 @@
+{
+  "trace": [
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -> slot 7 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 7 'ProductName', 40 bytes stored
+[T1cc0] [API] RegSetValueExW -> slot 7 'CurrentVersion', 8 bytes stored
+[T1cc0] [API] RegSetValueExW -> slot 7 'CurrentBuildNumber', 10 bytes stored
+[T1cc0] [API] RegSetValueExW -> slot 7 'CSDVersion', 30 bytes stored
+[T1cc0] [API] reg seed: CurrentVersion identity seeded (Windows Server 2003 5.2 b3790)
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' -> ERROR_FILE_NOT_FOUND
+[T1cc0] [API] SetLastError(2) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' -> slot 8 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 8 'AutoAdminLogon', 4 bytes stored
+[T1cc0] [API] RegSetValueExW -> slot 8 'DefaultUserName', 26 bytes stored
+[T1cc0] [API] RegSetValueExW -> slot 8 'DefaultDomainName', 16 bytes stored
+[T1cc0] [API] RegSetValueExW -> slot 8 'DefaultPassword', 2 bytes stored
+[T1cc0] [API] reg seed: Winlogon skeleton seeded
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKLM\System\CurrentControlSet\Services\EventLog\Application' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKLM\System\CurrentControlSet\Services\EventLog\Application' -> slot 9 (created=1)
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKLM\System\CurrentControlSet\Services\EventLog\Security' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKLM\System\CurrentControlSet\Services\EventLog\Security' -> slot 10 (created=1)
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKLM\System\CurrentControlSet\Services\EventLog\System' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKLM\System\CurrentControlSet\Services\EventLog\System' -> slot 11 (created=1)
+[T1cc0] [API] reg seed: EventLog service keys seeded (3)
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKLM\SOFTWARE\Sysinternals' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKLM\SOFTWARE\Sysinternals' -> slot 12 (created=1)
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKLM\SOFTWARE\Sysinternals\PsList' -> ERROR_FILE_NOT_FOUND
+[T1cc0] [API] SetLastError(2) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKLM\SOFTWARE\Sysinternals\PsList' -> slot 13 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 13 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKLM\SOFTWARE\Sysinternals\Coreinfo' -> ERROR_FILE_NOT_FOUND
+[T1cc0] [API] SetLastError(2) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKLM\SOFTWARE\Sysinternals\Coreinfo' -> slot 14 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 14 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKLM\SOFTWARE\Sysinternals\Autoruns' -> ERROR_FILE_NOT_FOUND
+[T1cc0] [API] SetLastError(2) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKLM\SOFTWARE\Sysinternals\Autoruns' -> slot 15 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 15 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKLM\SOFTWARE\Sysinternals\ListDLLs' -> ERROR_FILE_NOT_FOUND
+[T1cc0] [API] SetLastError(2) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKLM\SOFTWARE\Sysinternals\ListDLLs' -> slot 16 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 16 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKLM\SOFTWARE\Sysinternals\WinObj' -> ERROR_FILE_NOT_FOUND
+[T1cc0] [API] SetLastError(2) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKLM\SOFTWARE\Sysinternals\WinObj' -> slot 17 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 17 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKLM\SOFTWARE\Sysinternals\Autologon' -> ERROR_FILE_NOT_FOUND
+[T1cc0] [API] SetLastError(2) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKLM\SOFTWARE\Sysinternals\Autologon' -> slot 18 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 18 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKLM\SOFTWARE\Sysinternals\Process Explorer' -> ERROR_FILE_NOT_FOUND
+[T1cc0] [API] SetLastError(2) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKLM\SOFTWARE\Sysinternals\Process Explorer' -> slot 19 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 19 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKLM\SOFTWARE\Sysinternals\Process Monitor' -> ERROR_FILE_NOT_FOUND
+[T1cc0] [API] SetLastError(2) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKLM\SOFTWARE\Sysinternals\Process Monitor' -> slot 20 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 20 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKLM\SOFTWARE\Sysinternals\RAMMap' -> ERROR_FILE_NOT_FOUND
+[T1cc0] [API] SetLastError(2) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKLM\SOFTWARE\Sysinternals\RAMMap' -> slot 21 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 21 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKLM\SOFTWARE\Sysinternals\BgInfo' -> ERROR_FILE_NOT_FOUND
+[T1cc0] [API] SetLastError(2) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKLM\SOFTWARE\Sysinternals\BgInfo' -> slot 22 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 22 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKLM\SOFTWARE\Sysinternals\DiskMon' -> ERROR_FILE_NOT_FOUND
+[T1cc0] [API] SetLastError(2) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKLM\SOFTWARE\Sysinternals\DiskMon' -> slot 23 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 23 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKLM\SOFTWARE\Sysinternals\ZoomIt' -> ERROR_FILE_NOT_FOUND
+[T1cc0] [API] SetLastError(2) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKLM\SOFTWARE\Sysinternals\ZoomIt' -> slot 24 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 24 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKLM\SOFTWARE\Sysinternals\TcpvCon' -> ERROR_FILE_NOT_FOUND
+[T1cc0] [API] SetLastError(2) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKLM\SOFTWARE\Sysinternals\TcpvCon' -> slot 25 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 25 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] reg seed: HKLM\Software\Sysinternals tree seeded (13 tools)
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Server\ServerLevels' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Server\ServerLevels' -> slot 26 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 26 '3.0', 4 bytes stored
+[T1cc0] [API] RegSetValueExW -> slot 26 '2.0', 4 bytes stored
+[T1cc0] [API] RegSetValueExW -> slot 26 '1.0', 4 bytes stored
+[T1cc0] [API] reg seed: Server\ServerLevels 1.0/2.0/3.0=1 seeded
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKCU\Software\WinRAR\Setup' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKCU\Software\WinRAR\Setup' -> slot 27 (created=1)
+[T1cc0] [API] reg seed: WinRAR Setup key seeded (no close: handle released at exit)
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKCU\Software\Sysinternals\PsLoglist' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKCU\Software\Sysinternals\PsLoglist' -> slot 28 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 28 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKCU\Software\Sysinternals\PsInfo' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKCU\Software\Sysinternals\PsInfo' -> slot 29 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 29 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKCU\Software\Sysinternals\PsList' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKCU\Software\Sysinternals\PsList' -> slot 30 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 30 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKCU\Software\Sysinternals\PsPasswd' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKCU\Software\Sysinternals\PsPasswd' -> slot 31 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 31 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKCU\Software\Sysinternals\PsService' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKCU\Software\Sysinternals\PsService' -> slot 32 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 32 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKCU\Software\Sysinternals\Coreinfo' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKCU\Software\Sysinternals\Coreinfo' -> slot 33 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 33 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKCU\Software\Sysinternals\RAMMap' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKCU\Software\Sysinternals\RAMMap' -> slot 34 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 34 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKCU\Software\Sysinternals\Process Explorer' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKCU\Software\Sysinternals\Process Explorer' -> slot 35 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 35 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKCU\Software\Sysinternals\Process Monitor' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKCU\Software\Sysinternals\Process Monitor' -> slot 36 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 36 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKCU\Software\Sysinternals\Autoruns' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKCU\Software\Sysinternals\Autoruns' -> slot 37 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 37 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKCU\Software\Sysinternals\ZoomIt' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKCU\Software\Sysinternals\ZoomIt' -> slot 38 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 38 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKCU\Software\Sysinternals\DiskMon' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKCU\Software\Sysinternals\DiskMon' -> slot 39 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 39 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKCU\Software\Sysinternals\BgInfo' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKCU\Software\Sysinternals\BgInfo' -> slot 40 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 40 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKCU\Software\Sysinternals\AdExplorer' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKCU\Software\Sysinternals\AdExplorer' -> slot 41 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 41 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKCU\Software\Sysinternals\AdInsight' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKCU\Software\Sysinternals\AdInsight' -> slot 42 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 42 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKCU\Software\Sysinternals\TcpvCon' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKCU\Software\Sysinternals\TcpvCon' -> slot 43 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 43 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKCU\Software\Sysinternals\Whois' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKCU\Software\Sysinternals\Whois' -> slot 44 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 44 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKCU\Software\Sysinternals\ListDLLs' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKCU\Software\Sysinternals\ListDLLs' -> slot 45 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 45 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKCU\Software\Sysinternals\WinObj' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKCU\Software\Sysinternals\WinObj' -> slot 46 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 46 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKCU\Software\Sysinternals\Autologon' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKCU\Software\Sysinternals\Autologon' -> slot 47 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 47 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKCU\Software\Sysinternals\Desktops' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKCU\Software\Sysinternals\Desktops' -> slot 48 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 48 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKCU\Software\Sysinternals\Procmon' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKCU\Software\Sysinternals\Procmon' -> slot 49 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 49 'EulaAccepted', 4 bytes stored
+[T1cc0] [API] reg seed: Sysinternals EulaAccepted markers seeded
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Perflib' -> ERROR_FILE_NOT_FOUND
+[T1cc0] [API] SetLastError(2) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Perflib' -> slot 50 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 50 'Last Counter', 4 bytes stored
+[T1cc0] [API] RegSetValueExW -> slot 50 'Last Help', 4 bytes stored
+[T1cc0] [API] reg seed: Perflib Last Counter/Help = 952
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion' -> slot 51 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 51 'ProgramFilesDir', 34 bytes stored
+[T1cc0] [API] RegSetValueExW -> slot 51 'CommonFilesDir', 60 bytes stored
+[T1cc0] [API] RegSetValueExW -> slot 51 'ProgramFilesPath', 34 bytes stored
+[T1cc0] [API] RegSetValueExW -> slot 51 'DevicePath', 34 bytes stored
+[T1cc0] [API] reg seed: HKLM Windows CurrentVersion ProgramFiles skeleton seeded
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKLM\HARDWARE\DESCRIPTION\System' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKLM\HARDWARE\DESCRIPTION\System' -> slot 52 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 52 'Identifier', 28 bytes stored
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKLM\HARDWARE\DESCRIPTION\System\CentralProcessor\0' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKLM\HARDWARE\DESCRIPTION\System\CentralProcessor\0' -> slot 53 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 53 'Identifier', 76 bytes stored
+[T1cc0] [API] RegSetValueExW -> slot 53 'VendorIdentifier', 26 bytes stored
+[T1cc0] [API] RegSetValueExW -> slot 53 'ProcessorNameString', 54 bytes stored
+[T1cc0] [API] RegSetValueExW -> slot 53 '~MHz', 4 bytes stored
+[T1cc0] [API] reg seed: CentralProcessor\0 seeded (Intel(R) Xeon(R) Processor, Intel64 Family 6 Model 173 Stepping 1, 3200 MHz)
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKLM\System\CurrentControlSet\Control\Session Manager\Environment' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegCreateKeyExW 'HKLM\System\CurrentControlSet\Control\Session Manager\Environment' -> slot 54 (created=1)
+[T1cc0] [API] RegSetValueExW -> slot 54 'PROCESSOR_ARCHITECTURE', 12 bytes stored
+[T1cc0] [API] RegSetValueExW -> slot 54 'PROCESSOR_IDENTIFIER', 104 bytes stored
+[T1cc0] [API] RegSetValueExW -> slot 54 'PROCESSOR_LEVEL', 4 bytes stored
+[T1cc0] [API] RegSetValueExW -> slot 54 'PROCESSOR_REVISION', 10 bytes stored
+[T1cc0] [API] RegSetValueExW -> slot 54 'NUMBER_OF_PROCESSORS', 4 bytes stored
+[T1cc0] [API] reg seed: Session Manager Environment PROCESSOR_* seeded (ncpu=2)
+[T1cc0] [API] [PE32] host-image guard armed: 0x2000000..0x21cd000 (guest access refused)
+[T1cc0] [API] PE Loader: file=/home/z/my-project/workspace/miniwin-engineering/artifacts/pilot100/dl/tcmd1150x64.exe size=7016880
+[T1cc0] [API] PE Loader: ImageBase=0x400000 EP=0x18220 SizeOfImage=0x38000 Sections=5
+[T1cc0] [API] PE Loader: Mapped at 0x400000 (forced via MAP_FIXED)
+[T1cc0] [API] KUSD: mapped 0x7ffe0000 (root C:\WINDOWS, ver 5.2, qpc 1e9)
+[T1cc0] [API] Section [0] .text    VA=0x00001000 VS=0x000242de Raw=0x00024400 Ch=0x60000020
+[T1cc0] [API] Section [1] .rdata   VA=0x00026000 VS=0x00006e54 Raw=0x00007000 Ch=0x40000040
+[T1cc0] [API] Section [2] .data    VA=0x0002d000 VS=0x00005378 Raw=0x00001a00 Ch=0xc0000040
+[T1cc0] [API] Section [3] .pdata   VA=0x00033000 VS=0x000015c0 Raw=0x00001600 Ch=0x40000040
+[T1cc0] [API] Section [4] .rsrc    VA=0x00035000 VS=0x00002798 Raw=0x00002800 Ch=0x40000040
+[T1cc0] [API] Import Directory: RVA=0x2b628 Size=0x8c
+[T1cc0] [API] Import DLL: COMCTL32.dll (IAT RVA=0x26108, ILT RVA=0x2b7c0)
+[T1cc0] [API]   [0] Ordinal 17 -> InitCommonControls (fixed ordinal)
+[T1cc0] [API]   [0] InitCommonControls -> 0x2071f30
+[T1cc0] [API] Import DLL: KERNEL32.dll (IAT RVA=0x26168, ILT RVA=0x2b820)
+[T1cc0] [API]   [0] CreateDirectoryA -> 0x20bf210
+[T1cc0] [API]   [1] IsBadStringPtrA -> 0x20aaed0
+[T1cc0] [API]   [2] GetSystemDirectoryA -> 0x203d630
+[T1cc0] [API]   [3] GetFileSize -> 0x205c680
+[T1cc0] [API]   [4] IsValidCodePage -> 0x200a610
+[T1cc0] [API]   [5] UNRESOLVED: SetNamedPipeHandleState
+[T1cc0] [API]   [6] SetLastError -> 0x2040030
+[T1cc0] [API]   [7] GetCurrentProcessId -> 0x2008b60
+[T1cc0] [API]   [8] WideCharToMultiByte -> 0x20826b0
+[T1cc0] [API]   [9] UNRESOLVED: TransactNamedPipe
+[T1cc0] [API]   [10] LocalAlloc -> 0x2051c10
+[T1cc0] [API]   [11] CreateNamedPipeW -> 0x20c2440
+[T1cc0] [API]   [12] DisconnectNamedPipe -> 0x208eaa0
+[T1cc0] [API]   [13] WaitNamedPipeA -> 0x2040850
+[T1cc0] [API]   [14] DuplicateHandle -> 0x20281a0
+[T1cc0] [API]   [15] RemoveDirectoryW -> 0x20bddc0
+[T1cc0] [API]   [16] CopyFileW -> 0x20ac9c0
+[T1cc0] [API]   [17] ConnectNamedPipe -> 0x2050cb0
+[T1cc0] [API]   [18] CreateThread -> 0x206b3e0
+[T1cc0] [API]   [19] GetWindowsDirectoryW -> 0x20a42f0
+[T1cc0] [API]   [20] LoadLibraryExW -> 0x20cd430
+[T1cc0] [API]   [21] GetSystemDirectoryW -> 0x20a2c90
+[T1cc0] [API]   [22] LoadLibraryExA -> 0x20a8c00
+[T1cc0] [API]   [23] FindNextFileW -> 0x208da80
+[T1cc0] [API]   [24] HeapSize -> 0x20b30d0
+[T1cc0] [API]   [25] HeapReAlloc -> 0x20da930
+[T1cc0] [API]   [26] InitializeCriticalSection -> 0x2078e20
+[T1cc0] [API]   [27] LoadLibraryA -> 0x20a8940
+[T1cc0] [API]   [28] SetEnvironmentVariableA -> 0x2050ab0
+[T1cc0] [API]   [29] CompareStringW -> 0x201c580
+[T1cc0] [API]   [30] CompareStringA -> 0x2012700
+[T1cc0] [API]   [31] GetLocaleInfoA -> 0x20923e0
+[T1cc0] [API]   [32] GetStringTypeW -> 0x2082460
+[T1cc0] [API]   [33] LocalFree -> 0x20da020
+[T1cc0] [API]   [34] GetSystemTimeAsFileTime -> 0x204d490
+[T1cc0] [API]   [35] QueryPerformanceCounter -> 0x203fd40
+[T1cc0] [API]   [36] GetFileType -> 0x201d130
+[T1cc0] [API]   [37] SetHandleCount -> 0x2034430
+[T1cc0] [API]   [38] GetEnvironmentStringsW -> 0x2082d20
+[T1cc0] [API]   [39] FindFirstFileW -> 0x20b1a30
+[T1cc0] [API]   [40] GetEnvironmentStrings -> 0x207b370
+[T1cc0] [API]   [41] FreeEnvironmentStringsA -> 0x206f9f0
+[T1cc0] [API]   [42] LCMapStringW -> 0x2041f90
+[T1cc0] [API]   [43] LCMapStringA -> 0x2042170
+[T1cc0] [API]   [44] GetStdHandle -> 0x2101df0
+[T1cc0] [API]   [45] HeapCreate -> 0x2009da0
+[T1cc0] [API]   [46] HeapSetInformation -> 0x2009dc0
+[T1cc0] [API]   [47] EnterCriticalSection -> 0x2092a10
+[T1cc0] [API]   [48] LeaveCriticalSection -> 0x206ae20
+[T1cc0] [API]   [49] DeleteCriticalSection -> 0x2078e40
+[T1cc0] [API]   [50] ExitProcess -> 0x2119970
+[T1cc0] [API]   [51] RtlUnwindEx -> 0x20a0c90
+[T1cc0] [API]   [52] RtlLookupFunctionEntry -> 0x2028aa0
+[T1cc0] [API]   [53] RtlVirtualUnwind -> 0x209bef0
+[T1cc0] [API]   [54] RtlCaptureContext -> 0x207fb90
+[T1cc0] [API]   [55] IsDebuggerPresent -> 0x206dbd0
+[T1cc0] [API]   [56] SetUnhandledExceptionFilter -> 0x2028de0
+[T1cc0] [API]   [57] UnhandledExceptionFilter -> 0x203d7c0
+[T1cc0] [API]   [58] TerminateProcess -> 0x20a3250
+[T1cc0] [API]   [59] FlsAlloc -> 0x20363e0
+[T1cc0] [API]   [60] GetCurrentThreadId -> 0x2008b80
+[T1cc0] [API]   [61] FlsFree -> 0x208c9f0
+[T1cc0] [API]   [62] TlsFree -> 0x200b2d0
+[T1cc0] [API]   [63] FlsSetValue -> 0x2009910
+[T1cc0] [API]   [64] FlsGetValue -> 0x20098f0
+[T1cc0] [API]   [65] GetOEMCP -> 0x200a600
+[T1cc0] [API]   [66] GetACP -> 0x200a5f0
+[T1cc0] [API]   [67] GetCPInfo -> 0x2036d00
+[T1cc0] [API]   [68] GetStartupInfoA -> 0x2038880
+[T1cc0] [API]   [69] GetProcessHeap -> 0x2009d90
+[T1cc0] [API]   [70] HeapAlloc -> 0x2051430
+[T1cc0] [API]   [71] HeapFree -> 0x20d7d20
+[T1cc0] [API]   [72] GetUserDefaultLCID -> 0x200a650
+[T1cc0] [API]   [73] WinExec -> 0x204a1c0
+[T1cc0] [API]   [74] CopyFileA -> 0x20acd60
+[T1cc0] [API]   [75] GetPrivateProfileStringA -> 0x20251f0
+[T1cc0] [API]   [76] GetWindowsDirectoryA -> 0x20845c0
+[T1cc0] [API]   [77] GetEnvironmentVariableW -> 0x21015f0
+[T1cc0] [API]   [78] GetEnvironmentVariableA -> 0x2101890
+[T1cc0] [API]   [79] DosDateTimeToFileTime -> 0x2041df0
+[T1cc0] [API]   [80] LocalFileTimeToFileTime -> 0x2084830
+[T1cc0] [API]   [81] CreateFileW -> 0x20e10e0
+[T1cc0] [API]   [82] CreateFileA -> 0x20ac4c0
+[T1cc0] [API]   [83] SetFilePointer -> 0x205bee0
+[T1cc0] [API]   [84] GetDriveTypeA -> 0x200a760
+[T1cc0] [API]   [85] GetVersionExA -> 0x208db90
+[T1cc0] [API]   [86] SetErrorMode -> 0x208c420
+[T1cc0] [API]   [87] GetCommandLineA -> 0x2080760
+[T1cc0] [API]   [88] GetCommandLineW -> 0x2080c20
+[T1cc0] [API]   [89] GetModuleFileNameW -> 0x20bcd70
+[T1cc0] [API]   [90] GetModuleFileNameA -> 0x20a2b20
+[T1cc0] [API]   [91] GlobalAlloc -> 0x2051910
+[T1cc0] [API]   [92] FreeEnvironmentStringsW -> 0x206f890
+[T1cc0] [API]   [93] GlobalFree -> 0x20d9690
+[T1cc0] [API]   [94] DeleteFileA -> 0x20abc50
+[T1cc0] [API]   [95] ReadFile -> 0x205ada0
+[T1cc0] [API]   [96] WriteFile -> 0x205b7b0
+[T1cc0] [API]   [97] SetFileTime -> 0x206dff0
+[T1cc0] [API]   [98] WritePrivateProfileStringA -> 0x2068550
+[T1cc0] [API]   [99] CreateDirectoryW -> 0x20bef70
+[T1cc0] [API]   [100] GetTickCount -> 0x203fbb0
+[T1cc0] [API]   [101] Sleep -> 0x204f070
+[T1cc0] [API]   [102] GetCurrentProcess -> 0x2008b50
+[T1cc0] [API]   [103] OpenProcess -> 0x2043c10
+[T1cc0] [API]   [104] GetModuleHandleA -> 0x203c2b0
+[T1cc0] [API]   [105] CloseHandle -> 0x20a9830
+[T1cc0] [API]   [106] GetProcAddress -> 0x208f910
+[T1cc0] [API]   [107] GetLastError -> 0x2028480
+[T1cc0] [API]   [108] FindFirstFileA -> 0x20ad6d0
+[T1cc0] [API]   [109] FindNextFileA -> 0x20952e0
+[T1cc0] [API]   [110] FindClose -> 0x2014a10
+[T1cc0] [API]   [111] MultiByteToWideChar -> 0x204d7c0
+[T1cc0] [API]   [112] GetFileAttributesA -> 0x20ab530
+[T1cc0] [API]   [113] SetFileAttributesA -> 0x20c7460
+[T1cc0] [API]   [114] GetStringTypeA -> 0x204d0f0
+[T1cc0] [API] Import DLL: USER32.dll (IAT RVA=0x26518, ILT RVA=0x2bbd0)
+[T1cc0] [API]   [0] OemToCharA -> 0x208e0f0
+[T1cc0] [API]   [1] CharPrevW -> 0x200e4d0
+[T1cc0] [API]   [2] LoadIconA -> 0x20d2ec0
+[T1cc0] [API]   [3] RegisterClassA -> 0x2105e80
+[T1cc0] [API]   [4] IsWindowUnicode -> 0x208c8d0
+[T1cc0] [API]   [5] GetMessageA -> 0x20f5860
+[T1cc0] [API]   [6] FindWindowA -> 0x200b420
+[T1cc0] [API]   [7] UNRESOLVED: GetUserObjectSecurity
+[T1cc0] [API]   [8] CharLowerA -> 0x2024d40
+[T1cc0] [API]   [9] PostQuitMessage -> 0x2063c60
+[T1cc0] [API]   [10] CreateWindowExA -> 0x2103d30
+[T1cc0] [API]   [11] BeginPaint -> 0x20e2360
+[T1cc0] [API]   [12] EndPaint -> 0x20e40b0
+[T1cc0] [API]   [13] DefWindowProcA -> 0x20f5b20
+[T1cc0] [API]   [14] GetSystemMetrics -> 0x200a280
+[T1cc0] [API]   [15] DrawTextW -> 0x20d8160
+[T1cc0] [API]   [16] BringWindowToTop -> 0x208c810
+[T1cc0] [API]   [17] SetForegroundWindow -> 0x208c740
+[T1cc0] [API]   [18] SetCursor -> 0x208ca00
+[T1cc0] [API]   [19] UNRESOLVED: CharPrevA
+[T1cc0] [API]   [20] MessageBoxA -> 0x20d2d10
+[T1cc0] [API]   [21] UpdateWindow -> 0x211a530
+[T1cc0] [API]   [22] CharUpperA -> 0x2026bf0
+[T1cc0] [API]   [23] PostMessageA -> 0x205d540
+[T1cc0] [API]   [24] MessageBoxW -> 0x20d2790
+[T1cc0] [API]   [25] EnumWindows -> 0x211f0e0
+[T1cc0] [API]   [26] GetClassNameA -> 0x207a5c0
+[T1cc0] [API]   [27] GetWindowTextA -> 0x20cc030
+[T1cc0] [API]   [28] UNRESOLVED: GetClassLongPtrA
+[T1cc0] [API]   [29] GetWindowThreadProcessId -> 0x200cbe0
+[T1cc0] [API]   [30] GetDlgItemTextW -> 0x20cbb10
+[T1cc0] [API]   [31] EnableWindow -> 0x20b69b0
+[T1cc0] [API]   [32] CheckRadioButton -> 0x20a3500
+[T1cc0] [API]   [33] GetKeyState -> 0x200cc40
+[T1cc0] [API]   [34] IsDlgButtonChecked -> 0x20aea90
+[T1cc0] [API]   [35] CheckDlgButton -> 0x20b96d0
+[T1cc0] [API]   [36] SetFocus -> 0x202faf0
+[T1cc0] [API]   [37] DialogBoxParamW -> 0x211b7c0
+[T1cc0] [API]   [38] DialogBoxParamA -> 0x211b950
+[T1cc0] [API]   [39] MessageBeep -> 0x208c9a0
+[T1cc0] [API]   [40] SendDlgItemMessageW -> 0x211dcf0
+[T1cc0] [API]   [41] EndDialog -> 0x20643d0
+[T1cc0] [API]   [42] SendMessageW -> 0x211c740
+[T1cc0] [API]   [43] SendMessageA -> 0x211e2d0
+[T1cc0] [API]   [44] GetDlgItemTextA -> 0x20cc290
+[T1cc0] [API]   [45] DestroyWindow -> 0x20c1d00
+[T1cc0] [API]   [46] CreateDialogParamW -> 0x211c080
+[T1cc0] [API]   [47] CreateDialogParamA -> 0x211c200
+[T1cc0] [API]   [48] GetDlgItem -> 0x204b960
+[T1cc0] [API]   [49] ShowWindow -> 0x211d740
+[T1cc0] [API]   [50] GetSystemMenu -> 0x2098790
+[T1cc0] [API]   [51] DeleteMenu -> 0x20b0760
+[T1cc0] [API]   [52] IsIconic -> 0x208c4d0
+[T1cc0] [API]   [53] GetDC -> 0x200ba90
+[T1cc0] [API]   [54] GetClientRect -> 0x20c2db0
+[T1cc0] [API]   [55] FillRect -> 0x20c1820
+[T1cc0] [API]   [56] wsprintfA -> 0x2019d20
+[T1cc0] [API]   [57] GetSysColor -> 0x202cfc0
+[T1cc0] [API]   [58] DrawTextA -> 0x20d9c70
+[T1cc0] [API]   [59] ReleaseDC -> 0x200baa0
+[T1cc0] [API]   [60] SendDlgItemMessageA -> 0x211e9d0
+[T1cc0] [API]   [61] SetWindowTextA -> 0x20dcb50
+[T1cc0] [API]   [62] SetDlgItemTextW -> 0x20de4c0
+[T1cc0] [API]   [63] SetDlgItemTextA -> 0x20dce90
+[T1cc0] [API]   [64] GetWindowRect -> 0x20c2a80
+[T1cc0] [API]   [65] GetParent -> 0x20b7440
+[T1cc0] [API]   [66] MoveWindow -> 0x20dd660
+[T1cc0] [API]   [67] PeekMessageA -> 0x20f4560
+[T1cc0] [API]   [68] IsDialogMessageA -> 0x208beb0
+[T1cc0] [API]   [69] TranslateMessage -> 0x202c970
+[T1cc0] [API]   [70] DispatchMessageA -> 0x211f040
+[T1cc0] [API]   [71] LoadCursorA -> 0x200bac0
+[T1cc0] [API] Import DLL: GDI32.dll (IAT RVA=0x26118, ILT RVA=0x2b7d0)
+[T1cc0] [API]   [0] SelectObject -> 0x202d980
+[T1cc0] [API]   [1] GetStockObject -> 0x202d820
+[T1cc0] [API]   [2] DeleteObject -> 0x203d3e0
+[T1cc0] [API]   [3] CreateSolidBrush -> 0x202d430
+[T1cc0] [API]   [4] SetBkColor -> 0x202e0c0
+[T1cc0] [API]   [5] SetBkMode -> 0x2064100
+[T1cc0] [API]   [6] SetTextColor -> 0x202df40
+[T1cc0] [API]   [7] IntersectClipRect -> 0x208bb10
+[T1cc0] [API]   [8] CreateFontA -> 0x20d5b60
+[T1cc0] [API] Import DLL: ADVAPI32.dll (IAT RVA=0x26000, ILT RVA=0x2b6b8)
+[T1cc0] [API]   [0] LookupAccountSidA -> 0x20148d0
+[T1cc0] [API]   [1] RegCreateKeyExW -> 0x20ecd10
+[T1cc0] [API]   [2] DeleteAce -> 0x200d3c0
+[T1cc0] [API]   [3] AllocateAndInitializeSid -> 0x20d0fa0
+[T1cc0] [API]   [4] GetAce -> 0x2049600
+[T1cc0] [API]   [5] EqualSid -> 0x20ca6d0
+[T1cc0] [API]   [6] LookupAccountSidW -> 0x207e340
+[T1cc0] [API]   [7] FreeSid -> 0x2079c40
+[T1cc0] [API]   [8] RegCreateKeyA -> 0x20ed300
+[T1cc0] [API]   [9] RegCreateKeyExA -> 0x20ed050
+[T1cc0] [API]   [10] RegDeleteKeyA -> 0x20ed770
+[T1cc0] [API]   [11] RegSetValueExA -> 0x20efa00
+[T1cc0] [API]   [12] LookupAccountNameW -> 0x20468f0
+[T1cc0] [API]   [13] RegOpenKeyExW -> 0x20ec060
+[T1cc0] [API]   [14] RegQueryValueExW -> 0x2128260
+[T1cc0] [API]   [15] OpenProcessToken -> 0x2040590
+[T1cc0] [API]   [16] LookupPrivilegeValueA -> 0x206ce00
+[T1cc0] [API]   [17] AdjustTokenPrivileges -> 0x2040610
+[T1cc0] [API]   [18] GetUserNameA -> 0x207e580
+[T1cc0] [API]   [19] RegOpenKeyExA -> 0x20ec880
+[T1cc0] [API]   [20] RegQueryValueExA -> 0x21275f0
+[T1cc0] [API]   [21] RegCloseKey -> 0x200a960
+[T1cc0] [API]   [22] GetTokenInformation -> 0x2047720
+[T1cc0] [API]   [23] GetUserNameW -> 0x20b3680
+[T1cc0] [API]   [24] GetSecurityDescriptorOwner -> 0x2040d50
+[T1cc0] [API]   [25] AddAccessAllowedAce -> 0x20497e0
+[T1cc0] [API]   [26] InitializeAcl -> 0x207edf0
+[T1cc0] [API]   [27] GetLengthSid -> 0x2030ce0
+[T1cc0] [API]   [28] IsValidSecurityDescriptor -> 0x208c5e0
+[T1cc0] [API]   [29] SetSecurityDescriptorDacl -> 0x2031160
+[T1cc0] [API]   [30] SetSecurityDescriptorOwner -> 0x2030e60
+[T1cc0] [API]   [31] InitializeSecurityDescriptor -> 0x206c630
+[T1cc0] [API] Import DLL: SHELL32.dll (IAT RVA=0x26508, ILT RVA=0x2bbc0)
+[T1cc0] [API]   [0] ShellExecuteW -> 0x20c3c40
+[T1cc0] [API] Import resolution: 225 resolved, 5 unresolved (total 230)
+[T1cc0] [API] Exception: .pdata RVA=0x33000 Size=0x15c0 Entries=464
+[T1cc0] [API] [API-005] EH hacks DISABLED (default) (MINWIN_EH_HACKS=<unset>)
+[T1cc0] [API] [API-005] CXX-EH-FIX (LSDA catch-all patch RVA 0x2010c8) skipped: MINWIN_EH_HACKS not set
+[T1cc0] [API] SW-1297 validate_fd patch: fingerprint not found (guest unaffected)
+[T1cc0] [API] Jumping to EP=0x418220
+[T1cc0] [API] GetSystemTimeAsFileTime()
+[T1cc0] [API] GetTickCount() = 8117414
+[T1cc0] [API] QueryPerformanceCounter()
+[T1cc0] [API] GetStartupInfoA(info=0x7ffff9865e80)
+[T1cc0] [API] HeapAlloc(size=0x94, zero=0) = 0x3ff1830
+[T1cc0] [API] HeapFree(0x3ff1830)
+[T1cc0] [API] GetModuleHandleA(name=KERNEL32.DLL)
+[T1cc0] [API] GetProcAddress(module=0xdea00000, name=EncodePointer)
+[T1cc0] [API]   -> 0x201b340
+[T1cc0] [API] GetModuleHandleA(name=KERNEL32.DLL)
+[T1cc0] [API] GetProcAddress(module=0xdea00000, name=EncodePointer)
+[T1cc0] [API]   -> 0x201b340
+[T1cc0] [API] GetModuleHandleA(name=KERNEL32.DLL)
+[T1cc0] [API] GetProcAddress(module=0xdea00000, name=EncodePointer)
+[T1cc0] [API]   -> 0x201b340
+[T1cc0] [API] GetModuleHandleA(name=KERNEL32.DLL)
+[T1cc0] [API] GetProcAddress(module=0xdea00000, name=DecodePointer)
+[T1cc0] [API]   -> 0x200a500
+[T1cc0] [API] GetModuleHandleA(name=kernel32.dll)
+[T1cc0] [API] GetProcAddress(module=0xdea00000, name=InitializeCriticalSectionAndSpinCount)
+[T1cc0] [API]   -> 0x20906d0
+[T1cc0] [API] GetModuleHandleA(name=KERNEL32.DLL)
+[T1cc0] [API] GetProcAddress(module=0xdea00000, name=EncodePointer)
+[T1cc0] [API]   -> 0x201b340
+[T1cc0] [API] InitializeCriticalSection(0x42f1c0)
+[T1cc0] [API] GetModuleHandleA(name=KERNEL32.DLL)
+[T1cc0] [API] GetProcAddress(module=0xdea00000, name=DecodePointer)
+[T1cc0] [API]   -> 0x200a500
+[T1cc0] [API] InitializeCriticalSection(0x42f1e8)
+[T1cc0] [API] GetModuleHandleA(name=KERNEL32.DLL)
+[T1cc0] [API] GetProcAddress(module=0xdea00000, name=DecodePointer)
+[T1cc0] [API]   -> 0x200a500
+[T1cc0] [API] InitializeCriticalSection(0x42f210)
+[T1cc0] [API] GetModuleHandleA(name=KERNEL32.DLL)
+[T1cc0] [API] GetProcAddress(module=0xdea00000, name=DecodePointer)
+[T1cc0] [API]   -> 0x200a500
+[T1cc0] [API] InitializeCriticalSection(0x42f238)
+[T1cc0] [API] GetModuleHandleA(name=KERNEL32.DLL)
+[T1cc0] [API] GetProcAddress(module=0xdea00000, name=DecodePointer)
+[T1cc0] [API]   -> 0x200a500
+[T1cc0] [API] InitializeCriticalSection(0x42f260)
+[T1cc0] [API] GetModuleHandleA(name=KERNEL32.DLL)
+[T1cc0] [API] GetProcAddress(module=0xdea00000, name=DecodePointer)
+[T1cc0] [API]   -> 0x200a500
+[T1cc0] [API] InitializeCriticalSection(0x42f288)
+[T1cc0] [API] GetModuleHandleA(name=KERNEL32.DLL)
+[T1cc0] [API] GetProcAddress(module=0xdea00000, name=DecodePointer)
+[T1cc0] [API]   -> 0x200a500
+[T1cc0] [API] InitializeCriticalSection(0x42f2b0)
+[T1cc0] [API] GetModuleHandleA(name=KERNEL32.DLL)
+[T1cc0] [API] GetProcAddress(module=0xdea00000, name=DecodePointer)
+[T1cc0] [API]   -> 0x200a500
+[T1cc0] [API] InitializeCriticalSection(0x42f2d8)
+[T1cc0] [API] GetModuleHandleA(name=KERNEL32.DLL)
+[T1cc0] [API] GetProcAddress(module=0xdea00000, name=DecodePointer)
+[T1cc0] [API]   -> 0x200a500
+[T1cc0] [API] InitializeCriticalSection(0x42f300)
+[T1cc0] [API] GetModuleHandleA(name=KERNEL32.DLL)
+[T1cc0] [API] GetProcAddress(module=0xdea00000, name=DecodePointer)
+[T1cc0] [API]   -> 0x200a500
+[T1cc0] [API] InitializeCriticalSection(0x42f328)
+[T1cc0] [API] GetModuleHandleA(name=KERNEL32.DLL)
+[T1cc0] [API] GetProcAddress(module=0xdea00000, name=DecodePointer)
+[T1cc0] [API]   -> 0x200a500
+[T1cc0] [API] InitializeCriticalSection(0x42f350)
+[T1cc0] [API] GetModuleHandleA(name=KERNEL32.DLL)
+[T1cc0] [API] GetProcAddress(module=0xdea00000, name=DecodePointer)
+[T1cc0] [API]   -> 0x200a500
+[T1cc0] [API] InitializeCriticalSection(0x42f378)
+[T1cc0] [API] GetModuleHandleA(name=KERNEL32.DLL)
+[T1cc0] [API] GetProcAddress(module=0xdea00000, name=DecodePointer)
+[T1cc0] [API]   -> 0x200a500
+[T1cc0] [API] InitializeCriticalSection(0x42f3a0)
+[T1cc0] [API] GetModuleHandleA(name=KERNEL32.DLL)
+[T1cc0] [API] GetProcAddress(module=0xdea00000, name=DecodePointer)
+[T1cc0] [API]   -> 0x200a500
+[T1cc0] [API] InitializeCriticalSection(0x42f3c8)
+[T1cc0] [API] FlsAlloc(cb=0x419480) = 0
+[T1cc0] [API] HeapAlloc(size=0x2d8, zero=1) = 0x400a770
+[T1cc0] [API] GetModuleHandleA(name=KERNEL32.DLL)
+[T1cc0] [API] GetProcAddress(module=0xdea00000, name=EncodePointer)
+[T1cc0] [API]   -> 0x201b340
+[T1cc0] [API] GetProcAddress(module=0xdea00000, name=DecodePointer)
+[T1cc0] [API]   -> 0x200a500
+[T1cc0] [API] EnterCriticalSection(0x42f300)
+[T1cc0] [API] LeaveCriticalSection(0x42f300)
+[T1cc0] [API] GetStartupInfoA(info=0x7ffff9865dc0)
+[T1cc0] [API] HeapAlloc(size=0x800, zero=1) = 0x400aa50
+[T1cc0] [API] GetStdHandle(-10) = 0x4
+[T1cc0] [API] InitializeCriticalSection(0x400aa60)
+[T1cc0] [API] GetStdHandle(-11) = 0x5
+[T1cc0] [API] InitializeCriticalSection(0x400aaa0)
+[T1cc0] [API] GetStdHandle(-12) = 0x6
+[T1cc0] [API] InitializeCriticalSection(0x400aae0)
+[T1cc0] [API] SetHandleCount(32) -> 32
+[T1cc0] [API] GetCommandLineA() = "tcmd1150x64.exe"
+[T1cc0] [API] GetEnvironmentStringsW()
+[T1cc0] [API] WideCharToMultiByte(cp=0, srclen=2040, dstlen=0)
+[T1cc0] [API] HeapAlloc(size=0x7f8, zero=0) = 0x400b260
+[T1cc0] [API] WideCharToMultiByte(cp=0, srclen=2040, dstlen=2040)
+[T1cc0] [API] FreeEnvironmentStringsW()
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] EnterCriticalSection(0x42f328)
+[T1cc0] [API] LeaveCriticalSection(0x42f328)
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] HeapAlloc(size=0x220, zero=0) = 0x400ba60
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetCPInfo(cp=1252)
+[T1cc0] [API] GetCPInfo(cp=1252)
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] MultiByteToWideChar(cp=1252, srclen=256, dstlen=0)
+[T1cc0] [API] MultiByteToWideChar(cp=1252, srclen=256, dstlen=256)
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] MultiByteToWideChar(cp=1252, srclen=256, dstlen=0)
+[T1cc0] [API] MultiByteToWideChar(cp=1252, srclen=256, dstlen=256)
+[T1cc0] [API] WideCharToMultiByte(cp=1252, srclen=256, dstlen=256)
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] MultiByteToWideChar(cp=1252, srclen=256, dstlen=0)
+[T1cc0] [API] MultiByteToWideChar(cp=1252, srclen=256, dstlen=256)
+[T1cc0] [API] WideCharToMultiByte(cp=1252, srclen=256, dstlen=256)
+[T1cc0] [API] EnterCriticalSection(0x42f328)
+[T1cc0] [API] LeaveCriticalSection(0x42f328)
+[T1cc0] [API] GetModuleFileNameA(cap=260)
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] HeapAlloc(size=0x20, zero=0) = 0x400bc90
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] HeapAlloc(size=0x1e0, zero=1) = 0x400bcc0
+[T1cc0] [API] HeapAlloc(size=0x1f, zero=1) = 0x400beb0
+[T1cc0] [API] HeapAlloc(size=0x29, zero=1) = 0x400bee0
+[T1cc0] [API] HeapAlloc(size=0x31, zero=1) = 0x400bf20
+[T1cc0] [API] HeapAlloc(size=0x3c, zero=1) = 0x400bf60
+[T1cc0] [API] HeapAlloc(size=0x31, zero=1) = 0x400bfb0
+[T1cc0] [API] HeapAlloc(size=0x15, zero=1) = 0x400bff0
+[T1cc0] [API] HeapAlloc(size=0x24, zero=1) = 0x400c010
+[T1cc0] [API] HeapAlloc(size=0x32, zero=1) = 0x400c040
+[T1cc0] [API] HeapAlloc(size=0x2c, zero=1) = 0x400c080
+[T1cc0] [API] HeapAlloc(size=0xe, zero=1) = 0x400c0c0
+[T1cc0] [API] HeapAlloc(size=0x69, zero=1) = 0x3ff1270
+[T1cc0] [API] HeapAlloc(size=0x3e, zero=1) = 0x400c0e0
+[T1cc0] [API] HeapAlloc(size=0x1d, zero=1) = 0x400c130
+[T1cc0] [API] HeapAlloc(size=0x1b, zero=1) = 0x400c160
+[T1cc0] [API] HeapAlloc(size=0x1e, zero=1) = 0x400c190
+[T1cc0] [API] HeapAlloc(size=0x29, zero=1) = 0x400c1c0
+[T1cc0] [API] HeapAlloc(size=0x1e, zero=1) = 0x400c200
+[T1cc0] [API] HeapAlloc(size=0xc, zero=1) = 0x400c230
+[T1cc0] [API] HeapAlloc(size=0x17, zero=1) = 0x400c250
+[T1cc0] [API] HeapAlloc(size=0x14, zero=1) = 0x400c270
+[T1cc0] [API] HeapAlloc(size=0xf, zero=1) = 0x400c290
+[T1cc0] [API] HeapAlloc(size=0x16, zero=1) = 0x400c2b0
+[T1cc0] [API] HeapAlloc(size=0x29, zero=1) = 0x400c2d0
+[T1cc0] [API] HeapAlloc(size=0x28, zero=1) = 0x400c310
+[T1cc0] [API] HeapAlloc(size=0x13, zero=1) = 0x400c340
+[T1cc0] [API] HeapAlloc(size=0x11, zero=1) = 0x400c360
+[T1cc0] [API] HeapAlloc(size=0x1d, zero=1) = 0x400c380
+[T1cc0] [API] HeapAlloc(size=0x12, zero=1) = 0x400c3b0
+[T1cc0] [API] HeapAlloc(size=0x17, zero=1) = 0x400c3d0
+[T1cc0] [API] HeapAlloc(size=0x47, zero=1) = 0x400c3f0
+[T1cc0] [API] HeapAlloc(size=0x12, zero=1) = 0x400c440
+[T1cc0] [API] HeapAlloc(size=0x18, zero=1) = 0x400c460
+[T1cc0] [API] HeapAlloc(size=0x19, zero=1) = 0x400c480
+[T1cc0] [API] HeapAlloc(size=0x10, zero=1) = 0x400c4b0
+[T1cc0] [API] HeapAlloc(size=0x14, zero=1) = 0x400c4d0
+[T1cc0] [API] HeapAlloc(size=0x41, zero=1) = 0x400c4f0
+[T1cc0] [API] HeapAlloc(size=0x14, zero=1) = 0x400c540
+[T1cc0] [API] HeapAlloc(size=0x1d, zero=1) = 0x400c560
+[T1cc0] [API] HeapAlloc(size=0x3b, zero=1) = 0x400c590
+[T1cc0] [API] HeapAlloc(size=0xd, zero=1) = 0x400c5e0
+[T1cc0] [API] HeapAlloc(size=0xd, zero=1) = 0x400c600
+[T1cc0] [API] HeapAlloc(size=0x1a, zero=1) = 0x400c620
+[T1cc0] [API] HeapAlloc(size=0x3c, zero=1) = 0x400c650
+[T1cc0] [API] HeapAlloc(size=0x37, zero=1) = 0x400c6a0
+[T1cc0] [API] HeapAlloc(size=0x7, zero=1) = 0x400c6e0
+[T1cc0] [API] HeapAlloc(size=0x17, zero=1) = 0x400c700
+[T1cc0] [API] HeapAlloc(size=0x8, zero=1) = 0x400c720
+[T1cc0] [API] HeapAlloc(size=0x10, zero=1) = 0x400c740
+[T1cc0] [API] HeapAlloc(size=0xd, zero=1) = 0x400c760
+[T1cc0] [API] HeapAlloc(size=0x26, zero=1) = 0x400c780
+[T1cc0] [API] HeapAlloc(size=0xb, zero=1) = 0x400c7b0
+[T1cc0] [API] HeapAlloc(size=0x11, zero=1) = 0x400c7d0
+[T1cc0] [API] HeapAlloc(size=0x4b, zero=1) = 0x400c7f0
+[T1cc0] [API] HeapAlloc(size=0x41, zero=1) = 0x400c850
+[T1cc0] [API] HeapAlloc(size=0x44, zero=1) = 0x400c8a0
+[T1cc0] [API] HeapAlloc(size=0x4a, zero=1) = 0x400c8f0
+[T1cc0] [API] HeapAlloc(size=0x25, zero=1) = 0x400c950
+[T1cc0] [API] HeapAlloc(size=0x38, zero=1) = 0x400c980
+[T1cc0] [API] HeapAlloc(size=0x13, zero=1) = 0x400c9c0
+[T1cc0] [API] HeapFree(0x400b260)
+[T1cc0] [API] HeapAlloc(size=0x100, zero=1) = 0x400b260
+[T1cc0] [API] EnterCriticalSection(0x42f2b0)
+[T1cc0] [API] LeaveCriticalSection(0x42f2b0)
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetLastError() = 3
+[T1cc0] [API] SetLastError(3) caller=0x419460
+[T1cc0] [API] GetSystemDirectoryA()
+[T1cc0] [API] LoadLibraryExA(C:\Windows\System32\kernel32.dll, flags=0)
+[T1cc0] [API] LoadLibraryA(C:\Windows\System32\kernel32.dll)
+[T1cc0] [API] GetProcAddress(module=0xdea00000, name=SetSearchPathMode)
+[T1cc0] [API]   -> 0x2066020
+[T1cc0] [API] SetSearchPathMode(0x8001) -> TRUE
+[T1cc0] [API] GetProcAddress(module=0xdea00000, name=SetDefaultDllDirectories)
+[T1cc0] [API]   -> 0x2064260
+[T1cc0] [API] SetDefaultDllDirectories(0x800) -> TRUE
+[T1cc0] [API] GetSystemDirectoryA()
+[T1cc0] [API] LoadLibraryExA(C:\Windows\System32\winsta.dll, flags=0)
+[T1cc0] [API] LoadLibraryA(C:\Windows\System32\winsta.dll)
+[T1cc0] [API] GetSystemDirectoryA()
+[T1cc0] [API] LoadLibraryExA(C:\Windows\System32\sspicli.dll, flags=0)
+[T1cc0] [API] LoadLibraryA(C:\Windows\System32\sspicli.dll)
+[T1cc0] [API] GetSystemDirectoryA()
+[T1cc0] [API] LoadLibraryExA(C:\Windows\System32\sspicli2.dll, flags=0)
+[T1cc0] [API] LoadLibraryA(C:\Windows\System32\sspicli2.dll)
+[T1cc0] [API] SetLastError(126) caller=0x20a8ad5
+[T1cc0] [API] LoadLibraryExA(C:\Windows\sspicli2.dll, flags=0)
+[T1cc0] [API] LoadLibraryA(C:\Windows\sspicli2.dll)
+[T1cc0] [API] SetLastError(126) caller=0x20a8ad5
+[T1cc0] [API] GetSystemDirectoryA()
+[T1cc0] [API] LoadLibraryExA(C:\Windows\System32\TextShaping.dll, flags=0)
+[T1cc0] [API] LoadLibraryA(C:\Windows\System32\TextShaping.dll)
+[T1cc0] [API] SetLastError(126) caller=0x20a8ad5
+[T1cc0] [API] LoadLibraryExA(C:\Windows\TextShaping.dll, flags=0)
+[T1cc0] [API] LoadLibraryA(C:\Windows\TextShaping.dll)
+[T1cc0] [API] SetLastError(126) caller=0x20a8ad5
+[T1cc0] [API] SetLastError(122) caller=0x204789f
+[T1cc0] [API] GetLastError() = 122
+[T1cc0] [API] GlobalAlloc(flags=64, bytes=0x14) = 0x400b370 caller=0x40cc8c
+[T1cc0] [API] GetTokenInformation(TokenGroups) -> 1 group (S-1-5-32-544) TRUE
+[T1cc0] [API] AllocateAndInitializeSid(count=2) -> SID 0x400b390
+[T1cc0] [API] FreeSid(0x400b390) -> NULL
+[T1cc0] [API] GlobalFree(0x400b370) -> NULL
+[T1cc0] [API] MultiByteToWideChar(cp=0, srclen=-1, dstlen=241)
+[T1cc0] [API] MultiByteToWideChar(cp=0, srclen=-1, dstlen=240)
+[T1cc0] [API] LoadLibraryExW(flags=0)
+[T1cc0] [API] LoadLibraryA(C:\Windows\System32\ntdll.dll)
+[T1cc0] [API] GetProcAddress(module=0xdea70000, name=wine_get_version)
+[T1cc0] [API]   -> NULL (not in dispatch table)
+[T1cc0] [API]   -> optional-stub fallback (not in dispatch table)
+[T1cc0] [API] MultiByteToWideChar(cp=0, srclen=-1, dstlen=241)
+[T1cc0] [API] MultiByteToWideChar(cp=0, srclen=-1, dstlen=240)
+[T1cc0] [API] LoadLibraryExW(flags=0)
+[T1cc0] [API] LoadLibraryA(C:\Windows\System32\cabinet.dll)
+[T1cc0] [API] GetProcAddress(module=0xdece0000, name=FDICreate)
+[T1cc0] [API]   -> NULL (not in dispatch table)
+[T1cc0] [API]   -> optional-stub fallback (not in dispatch table)
+[T1cc0] [API] GetProcAddress(module=0xdece0000, name=FDIIsCabinet)
+[T1cc0] [API]   -> NULL (not in dispatch table)
+[T1cc0] [API]   -> optional-stub fallback (not in dispatch table)
+[T1cc0] [API] GetProcAddress(module=0xdece0000, name=FDICopy)
+[T1cc0] [API]   -> NULL (not in dispatch table)
+[T1cc0] [API]   -> optional-stub fallback (not in dispatch table)
+[T1cc0] [API] GetProcAddress(module=0xdece0000, name=FDIDestroy)
+[T1cc0] [API]   -> NULL (not in dispatch table)
+[T1cc0] [API]   -> optional-stub fallback (not in dispatch table)
+[T1cc0] [API] MultiByteToWideChar(cp=0, srclen=-1, dstlen=241)
+[T1cc0] [API] MultiByteToWideChar(cp=0, srclen=-1, dstlen=240)
+[T1cc0] [API] LoadLibraryExW(flags=0)
+[T1cc0] [API] LoadLibraryA(C:\Windows\System32\ole32.dll)
+[T1cc0] [API] GetProcAddress(module=0xdea50000, name=CoInitialize)
+[T1cc0] [API]   -> 0x2072090
+[T1cc0] [API] CoInitialize() -> S_OK
+[T1cc0] [API] InitCommonControls()
+[T1cc0] [API] GetCommandLineA() = "tcmd1150x64.exe"
+[T1cc0] [API] GetModuleFileNameW(cap=259)
+[T1cc0] [API] GetModuleFileNameW out u16len=88 utf8len=88 'C:\home\z\my-project\workspace\miniwin-engineering\artifacts\pilot100\dl\tcmd1150x64.exe'
+[T1cc0] [API] CreateFileW(C:\home\z\my-project\workspace\miniwin-engineering\artifacts\pilot100\dl\tcmd1150x64.exe, acc=80000000, disp=3)
+[T1cc0] [API] CreateFileW caller=<exe>+0xfd2a
+[T1cc0] [API] GetLastError() = 122
+[T1cc0] [API] SetLastError(122) caller=0x4193c0
+[T1cc0] [API] GetFileSize() -> 7016880
+[T1cc0] [API] SetFilePointer(dist=7012784, whence=SET) -> 7012784
+[T1cc0] [API] GetLastError() = 122
+[T1cc0] [API] SetLastError(122) caller=0x4193c0
+[T1cc0] [API] ReadFile(n=4096)
+[T1cc0] [API] ReadFile(fd=5, n=4096) -> 4096 got=4096 first=3e ef 26 af 8c 0e 81 83
+[T1cc0] [API] GetLastError() = 122
+[T1cc0] [API] SetLastError(122) caller=0x4193c0
+[T1cc0] [API] SetFilePointer(dist=7008710, whence=SET) -> 7008710
+[T1cc0] [API] GetLastError() = 122
+[T1cc0] [API] SetLastError(122) caller=0x4193c0
+[T1cc0] [API] ReadFile(n=4096)
+[T1cc0] [API] ReadFile(fd=5, n=4096) -> 4096 got=4096 first=c2 89 7e f4 4c 76 2e 4f
+[T1cc0] [API] GetLastError() = 122
+[T1cc0] [API] SetLastError(122) caller=0x4193c0
+[T1cc0] [API] SetFilePointer(dist=7004636, whence=SET) -> 7004636
+[T1cc0] [API] GetLastError() = 122
+[T1cc0] [API] SetLastError(122) caller=0x4193c0
+[T1cc0] [API] ReadFile(n=4096)
+[T1cc0] [API] ReadFile(fd=5, n=4096) -> 4096 got=4096 first=02 14 00 14 00 02 00 00
+[T1cc0] [API] GetLastError() = 122
+[T1cc0] [API] SetLastError(122) caller=0x4193c0
+[T1cc0] [API] SetFilePointer(dist=7004519, whence=SET) -> 7004519
+[T1cc0] [API] GetLastError() = 122
+[T1cc0] [API] SetLastError(122) caller=0x4193c0
+[T1cc0] [API] HeapAlloc(size=0x19b, zero=0) = 0x400b3b0
+[T1cc0] [API] ReadFile(n=410)
+[T1cc0] [API] GetLastError() = 122
+[T1cc0] [API] SetLastError(122) caller=0x4193c0
+[T1cc0] [API] CloseHandle(handle=0x7)
+[T1cc0] [API] GetLastError() = 122
+[T1cc0] [API] SetLastError(122) caller=0x4193c0
+[T1cc0] [API] HeapAlloc(size=0xc, zero=0) = 0x400b370
+[T1cc0] [API] HeapAlloc(size=0x12ce, zero=0) = 0x400c9e0
+[T1cc0] [API] CreateFileW(C:\home\z\my-project\workspace\miniwin-engineering\artifacts\pilot100\dl\tcmd1150x64.exe, acc=80000000, disp=3)
+[T1cc0] [API] CreateFileW caller=<exe>+0xfd2a
+[T1cc0] [API] GetLastError() = 122
+[T1cc0] [API] SetLastError(122) caller=0x4193c0
+[T1cc0] [API] SetFilePointer(dist=6931915, whence=SET) -> 6931915
+[T1cc0] [API] GetLastError() = 122
+[T1cc0] [API] SetLastError(122) caller=0x4193c0
+[T1cc0] [API] ReadFile(n=4813)
+[T1cc0] [API] ReadFile(fd=5, n=4813) -> 4813 got=4813 first=5b 49 6e 73 74 61 6c 6c
+[T1cc0] [API] GetLastError() = 122
+[T1cc0] [API] SetLastError(122) caller=0x4193c0
+[T1cc0] [API] CloseHandle(handle=0x7)
+[T1cc0] [API] GetLastError() = 122
+[T1cc0] [API] SetLastError(122) caller=0x4193c0
+[T1cc0] [API] HeapAlloc(size=0xea8f, zero=0) = 0x400dcc0
+[T1cc0] [API] CreateFileW(C:\home\z\my-project\workspace\miniwin-engineering\artifacts\pilot100\dl\tcmd1150x64.exe, acc=80000000, disp=3)
+[T1cc0] [API] CreateFileW caller=<exe>+0xfd2a
+[T1cc0] [API] GetLastError() = 122
+[T1cc0] [API] SetLastError(122) caller=0x4193c0
+[T1cc0] [API] SetFilePointer(dist=6936769, whence=SET) -> 6936769
+[T1cc0] [API] GetLastError() = 122
+[T1cc0] [API] SetLastError(122) caller=0x4193c0
+[T1cc0] [API] ReadFile(n=60046)
+[T1cc0] [API] ReadFile(fd=5, n=60046) -> 60046 got=60046 first=5b 64 5d 0d 0a 30 3d 31
+[T1cc0] [API] GetLastError() = 122
+[T1cc0] [API] SetLastError(122) caller=0x4193c0
+[T1cc0] [API] CloseHandle(handle=0x7)
+[T1cc0] [API] GetLastError() = 122
+[T1cc0] [API] SetLastError(122) caller=0x4193c0
+[T1cc0] [API] HeapAlloc(size=0x101a, zero=0) = 0x401c760
+[T1cc0] [API] CreateFileW(C:\home\z\my-project\workspace\miniwin-engineering\artifacts\pilot100\dl\tcmd1150x64.exe, acc=80000000, disp=3)
+[T1cc0] [API] CreateFileW caller=<exe>+0xfd2a
+[T1cc0] [API] GetLastError() = 122
+[T1cc0] [API] SetLastError(122) caller=0x4193c0
+[T1cc0] [API] SetFilePointer(dist=6996857, whence=SET) -> 6996857
+[T1cc0] [API] GetLastError() = 122
+[T1cc0] [API] SetLastError(122) caller=0x4193c0
+[T1cc0] [API] ReadFile(n=4121)
+[T1cc0] [API] ReadFile(fd=5, n=4121) -> 4121 got=4121 first=54 6f 74 61 6c 20 43 6f
+[T1cc0] [API] GetLastError() = 122
+[T1cc0] [API] SetLastError(122) caller=0x4193c0
+[T1cc0] [API] CloseHandle(handle=0x7)
+[T1cc0] [API] GetLastError() = 122
+[T1cc0] [API] SetLastError(122) caller=0x4193c0
+[T1cc0] [API] HeapAlloc(size=0xd25, zero=0) = 0x401d790
+[T1cc0] [API] CreateFileW(C:\home\z\my-project\workspace\miniwin-engineering\artifacts\pilot100\dl\tcmd1150x64.exe, acc=80000000, disp=3)
+[T1cc0] [API] CreateFileW caller=<exe>+0xfd2a
+[T1cc0] [API] GetLastError() = 122
+[T1cc0] [API] SetLastError(122) caller=0x4193c0
+[T1cc0] [API] SetFilePointer(dist=7001018, whence=SET) -> 7001018
+[T1cc0] [API] GetLastError() = 122
+[T1cc0] [API] SetLastError(122) caller=0x4193c0
+[T1cc0] [API] ReadFile(n=3364)
+[T1cc0] [API] ReadFile(fd=5, n=3364) -> 3364 got=3364 first=54 6f 74 61 6c 20 43 6f
+[T1cc0] [API] GetLastError() = 122
+[T1cc0] [API] SetLastError(122) caller=0x4193c0
+[T1cc0] [API] CloseHandle(handle=0x7)
+[T1cc0] [API] GetLastError() = 122
+[T1cc0] [API] SetLastError(122) caller=0x4193c0
+[T1cc0] [API] HeapAlloc(size=0x13, zero=0) = 0x400b390
+[T1cc0] [API] HeapFree(0x400b3b0)
+[T1cc0] [API] LoadIconA(h=0x400000 name=0x427638) -> NULL (no group)
+[T1cc0] [API] RegisterClassA(wc=0x7ffff9865dc0) -> ATOM 0xc001
+[T1cc0] [API] CreateFontW(h=20 w=0 wt=700) -> routed
+[T1cc0] [API] CreateFontIndirectW -> HFONT 0x70001 [FT slot=0 h=20 face='A']
+[T1cc0] [API] [GUI] paint surface allocated 80x80 (SWEEP-005)
+[T1cc0] [API] [GUI] main class brush snapshot: (nil) (SW-1291b, SW-1511 A-path)
+[T1cc0] [API] SetWindowTextA -> TRUE
+[T1cc0] [API] [GUI] event pump v3 ARMED (budget=400 keys=0 every=8 clicks=0)
+[T1cc0] [API] PostMessageA(msg=0x402) queued (SW-1270, depth=1) -> TRUE
+[T1cc0] [API] [GUI] WM_CREATE(lparam=&CS lpParams=(nil)) -> wndproc -> 0
+[T1cc0] [API] CreateWindowExA(ex=0x0 style=0xcf0000 cls=0x426858 80x80@500,500) -> HWND 0x10001
+[T1cc0] [API] [GUI] ShowWindow -> WM_SHOWWINDOW hwnd=0x10001 (SW-1589)
+[T1cc0] [API] SendMessageW(WM_? wp=0x1) -> wndproc -> 0
+[T1cc0] [API] [GUI] ShowWindow -> WM_NCACTIVATE/WM_ACTIVATE/WM_SETFOCUS hwnd=0x10001 (SW-1589)
+[T1cc0] [API] SendMessageW(WM_? wp=0x1) -> wndproc -> 1
+[T1cc0] [API] SendMessageW(WM_? wp=0x1) -> wndproc -> 0
+[T1cc0] [API] SendMessageW(WM_? wp=0x0) -> wndproc -> 0
+[T1cc0] [API] [GUI] WM_SIZE sent sync 80x80 -> 0 (SW-1287b)
+[T1cc0] [API] [GUI] paint surface grew to 1024x768 (SW-1266)
+[T1cc0] [API] ShowWindow(hwnd=0x10001 cmd=3) -> TRUE
+[T1cc0] [API] UpdateWindow(hwnd=0x10001)
+[T1cc0] [API] [GUI-EVENT] #1 GetMessageA -> POSTED 0x0402 hwnd=0x10001 (SW-1270)
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKLM\SOFTWARE\Ghisler\Total Commander' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKLM\SOFTWARE\Ghisler\Windows Commander' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKCU\SOFTWARE\Ghisler\Total Commander' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] RegOpenKeyExW(miss) 'HKCU\SOFTWARE\Ghisler\Windows Commander' -> ERROR_PATH_NOT_FOUND
+[T1cc0] [API] SetLastError(3) caller=0x20ec62d
+[T1cc0] [API] GetEnvironmentVariableA(programfiles) = C:\Program Files
+[T1cc0] [API] SetLastError(2) caller=0x20ab68a
+[T1cc0] [API] SetFileAttributesW(/tmp/m137q_oaN6/Program Files, 0xffffffdf)
+[T1cc0] [API] SetLastError(2) caller=0x20c71bd
+[T1cc0] [API] GetEnvironmentVariableA(ProgramW6432) = C:\Program Files
+  ]
+}
