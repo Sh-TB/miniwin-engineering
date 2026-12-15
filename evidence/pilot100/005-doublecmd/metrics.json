@@ -1,0 +1,20 @@
+{
+ "slot": "005-doublecmd",
+ "wine": {
+  "sha256": "d103f871122ce9c6973afcf771b6893cc0a20e25d375d7bfd3426c2fc3e71b73",
+  "nonwhite": 0.7338,
+  "width": 1024,
+  "height": 768,
+  "source": "x11grab Xvfb"
+ },
+ "miniwin": {
+  "sha256": null,
+  "nonwhite": null,
+  "width": 0,
+  "height": 0,
+  "source": "GDI-FRAME"
+ },
+ "diff": {
+  "error": "missing images"
+ }
+}

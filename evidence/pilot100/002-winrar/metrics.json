@@ -1,0 +1,22 @@
+{
+ "slot": "002-winrar",
+ "wine": {
+  "sha256": "fb856e4eabf43219c564f7489684275d702c442496459c70e37f53430bbc2907",
+  "nonwhite": 0.5503,
+  "width": 1024,
+  "height": 768,
+  "source": "x11grab Xvfb"
+ },
+ "miniwin": {
+  "sha256": "bca9648ab310d9f80f2aeb370362739dbdffd769da3876eb4c3c88a40ffe3277",
+  "nonwhite": 0.2077,
+  "width": 1036,
+  "height": 804,
+  "source": "GDI-FRAME"
+ },
+ "diff": {
+  "mode": "side_by_side_1024+absdiff",
+  "pixels_differing_gt16": 0.6147,
+  "sha256": "c73bfc1ff443169956fae23a0157d30e8745b43d653d0279df3e808a1b6905e4"
+ }
+}

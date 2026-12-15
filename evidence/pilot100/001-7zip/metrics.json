@@ -1,0 +1,20 @@
+{
+ "slot": "001-7zip",
+ "wine": {
+  "sha256": "e9236c745a5a9449f874f8780e699c5d2ee63441370d3dbd64cdf0e71edfdb00",
+  "nonwhite": 0.9999,
+  "width": 1024,
+  "height": 768,
+  "source": "x11grab Xvfb"
+ },
+ "miniwin": {
+  "sha256": null,
+  "nonwhite": null,
+  "width": 0,
+  "height": 0,
+  "source": "GDI-FRAME"
+ },
+ "diff": {
+  "error": "missing images"
+ }
+}

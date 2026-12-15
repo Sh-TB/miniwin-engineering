@@ -1,0 +1,20 @@
+{
+ "slot": "003-totalcmd",
+ "wine": {
+  "sha256": "576e067a1e451af2f56e68991cdad295d12ec8e928f4a03ec0ae944229f3fa9a",
+  "nonwhite": 0.9651,
+  "width": 1024,
+  "height": 768,
+  "source": "x11grab Xvfb"
+ },
+ "miniwin": {
+  "sha256": null,
+  "nonwhite": null,
+  "width": 0,
+  "height": 0,
+  "source": "GDI-FRAME"
+ },
+ "diff": {
+  "error": "missing images"
+ }
+}
