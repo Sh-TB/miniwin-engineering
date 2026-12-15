@@ -1,0 +1,5 @@
+{"exec_id":"2173500_11463_accessenum","app":"accessenum","ts":"17:35:00","stage":"ARTIFACT_VERIFIED","exe_sha":"b8a8524de389e244","exe":"artifacts/portable/dl/accessenum.exe"}
+{"exec_id":"2173500_11463_accessenum","app":"accessenum","ts":"17:35:02","stage":"DISPLAY_READY","display":":90","xvfb_pid":11492}
+{"exec_id":"2173500_11463_accessenum","app":"accessenum","ts":"17:35:03","stage":"PROC_CREATED","launcher_pid":11512,"guest_seen":yes}
+{"exec_id":"2173500_11463_accessenum","app":"accessenum","ts":"17:35:17","stage":"CAPTURED","verdict":"WINE_ALIVE_NO_FRAME","fresh":no,"sha1":"e9236c745a5a9449","sha2":"e9236c745a5a9449"}
+{"exec_id":"2173500_11463_accessenum","app":"accessenum","ts":"17:35:20","stage":"CLEANUP_DONE","verdict":"WINE_ALIVE_NO_FRAME"}

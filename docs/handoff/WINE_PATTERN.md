@@ -96,3 +96,31 @@
   survives (syscalls stopped before evaluation? — empirically works).
   wine12_boot_traced.sh timeout raised 570 -> 3000s (needs one long
   uninterrupted window; 570s never finished prefix creation).
+
+
+## SWEEP-133 (2026-12-14) — pipeline repair, tracker, 20-app campaign
+- NEW ISOLATED HARNESS: scripts/wine_iso.sh (per-exec EXEC_ID, dedicated
+  Xvfb on a free display owned by PID, scoped `wineserver -k` on OUR
+  prefix only — NO global pkill; artifact sha from manifest; zip unpack
+  WITHOUT -j preserving layout; setsid </dev/null launch — console
+  attachment makes Sysinternals apps exit in text mode; baseline capture
+  on a virgin display proves ownership; freshness = two captures 6s apart
+  differing in sha256; duplicate detection vs all prior rows; JSONL
+  tracker evidence/tracker/exec_*.jsonl). Design:
+  docs/diagnostics/WINE_TRACKER_DESIGN.md. wine12 script now resumable,
+  never deletes prefix; usability gate = untraced app frame.
+- KEY FINDING: WinRAR paints (0.55, sha a64a044f) on a fresh Xvfb with
+  the current prefix — wine rendering infrastructure is healthy; the
+  apps that ran silently (Sysinternals class) do so from app state
+  (EULA accepted in prefix / network update-check hangs) — honest
+  verdicts: WINE_ALIVE_NO_FRAME / WINE_EXIT_NO_FRAME, NOT infra.
+- CAMPAIGN (20 apps, evidence/tracker/campaign_report.csv):
+  engine = 3 renders (desktops64, autologon64, bginfo64 with frames),
+  8 apps in ONE crash class (FRONTIER undecoded instruction: adexplorer64
+  cpustres64 tcpview64 notepad2mod WinRAR712 winobj64 rammap64 disk2vhd64)
+  — the shared decoder gap is the #1 next fix; wine side = WinRAR paints,
+  Sysinternals class silent, 7zsetup/disk2vhd64/bginfo64 BLOCKED_ARTIFACT
+  (URL dead) — recovered 6/7 from manifests (WinRAR from prefix install).
+- THREE-IMAGE CONTRACT: not yet completed for any app — Image A (WinRAR
+  wine ref) saved (winrar712_wine_ref_A.png); Image B engine baseline =
+  crash diagnostic; Image C pending the decoder fix. Recorded honestly.

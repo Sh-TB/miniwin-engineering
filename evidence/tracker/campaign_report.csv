@@ -1,0 +1,21 @@
+app,wine_verdict,wine_paint,wine_cap_sha,engine_verdict,engine_frame,first_divergence,counted_cycle
+7zsetup,BLOCKED_ARTIFACT,,,EXIT rc=1 frames=0,,artifact missing (infra),NO
+WinRAR712,BLOCKED_ARTIFACT,,,FRONTIER_SW crash=1 undecoded steps=?,,ours crashes at decode; wine: artifact missing,NO
+accessenum,WINE_ALIVE_NO_FRAME,no,e9236c745a,EXIT rc=1 frames=0,,stage differs: wine=launch->alive(no window) ours=exit(no frame),NO
+adexplorer64,WINE_ALIVE_NO_FRAME,no,7897816ec0,FRONTIER_SW crash=1 undecoded steps=?,,ours crashes at decode; wine: launch->alive(no window),NO
+advancedrun,WINE_ALIVE_NO_FRAME,no,e9236c745a,EXIT rc=1 frames=0,,stage differs: wine=launch->alive(no window) ours=exit(no frame),NO
+appcrashview,WINE_ALIVE_NO_FRAME,no,e9236c745a,EXIT rc=1 frames=0,,stage differs: wine=launch->alive(no window) ours=exit(no frame),NO
+autologon64,WINE_ALIVE_NO_FRAME,no,ef7d8b0b4c,PASS_LAUNCH_RENDER rc=1,messagebox_1.bmp,wine: launch->alive(no window) (ours painted),NO
+bginfo64,BLOCKED_ARTIFACT,,,PASS_LAUNCH_RENDER rc=0,frame_001.bmp,wine: artifact missing (ours painted),NO
+cacheset,WINE_ALIVE_NO_FRAME,no,e9236c745a,EXIT rc=1 frames=0,,stage differs: wine=launch->alive(no window) ours=exit(no frame),NO
+cpustres64,WINE_ALIVE_NO_FRAME,no,fefdd8dc4c,FRONTIER_SW crash=1 undecoded steps=?,,ours crashes at decode; wine: launch->alive(no window),NO
+desktops64,WINE_ALIVE_NO_FRAME,no,6557d277ff,PASS_LAUNCH_RENDER rc=1,messagebox_1.bmp,wine: launch->alive(no window) (ours painted),NO
+disk2vhd64,BLOCKED_ARTIFACT,,,FRONTIER_SW crash=1 undecoded steps=?,,ours crashes at decode; wine: artifact missing,NO
+everything,BLOCKED_ARTIFACT,,,EXIT rc=0 frames=0,,artifact missing (infra),NO
+hxd,BLOCKED_ARTIFACT,,,,,artifact missing (infra),NO
+notepad2mod,BLOCKED_ARTIFACT,,,FRONTIER_SW crash=1 undecoded steps=?,,ours crashes at decode; wine: artifact missing,NO
+produkey,WINE_ALIVE_NO_FRAME,no,e745bbec5b,EXIT rc=0 frames=0,,stage differs: wine=launch->alive(no window) ours=exit(no frame),NO
+rammap64,BLOCKED_ARTIFACT,,,FRONTIER_SW crash=1 undecoded steps=?,,ours crashes at decode; wine: artifact missing,NO
+regscanner,BLOCKED_ARTIFACT,,,EXIT rc=0 frames=0,,artifact missing (infra),NO
+tcpview64,BLOCKED_ARTIFACT,,,FRONTIER_SW crash=1 undecoded steps=?,,ours crashes at decode; wine: artifact missing,NO
+winobj64,BLOCKED_ARTIFACT,,,FRONTIER_SW crash=1 undecoded steps=?,,ours crashes at decode; wine: artifact missing,NO

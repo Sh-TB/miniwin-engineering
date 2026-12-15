@@ -1,0 +1,5 @@
+{"exec_id":"2173400_10947_advancedrun","app":"advancedrun","ts":"17:34:00","stage":"ARTIFACT_VERIFIED","exe_sha":"dfe303b38ff03d78","exe":"artifacts/portable/unpacked/advancedrun/AdvancedRun.exe"}
+{"exec_id":"2173400_10947_advancedrun","app":"advancedrun","ts":"17:34:02","stage":"DISPLAY_READY","display":":90","xvfb_pid":10982}
+{"exec_id":"2173400_10947_advancedrun","app":"advancedrun","ts":"17:34:03","stage":"PROC_CREATED","launcher_pid":11002,"guest_seen":yes}
+{"exec_id":"2173400_10947_advancedrun","app":"advancedrun","ts":"17:34:17","stage":"CAPTURED","verdict":"WINE_ALIVE_NO_FRAME","fresh":no,"sha1":"e9236c745a5a9449","sha2":"e9236c745a5a9449"}
+{"exec_id":"2173400_10947_advancedrun","app":"advancedrun","ts":"17:34:20","stage":"CLEANUP_DONE","verdict":"WINE_ALIVE_NO_FRAME"}

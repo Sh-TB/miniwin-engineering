@@ -1,0 +1,5 @@
+{"exec_id":"2172459_7041_autologon64","app":"autologon64","ts":"17:24:59","stage":"ARTIFACT_VERIFIED","exe_sha":"1da6e3271f14c2ec","exe":"artifacts/sweep116/dl/autologon64.exe"}
+{"exec_id":"2172459_7041_autologon64","app":"autologon64","ts":"17:25:01","stage":"DISPLAY_READY","display":":90","xvfb_pid":7071}
+{"exec_id":"2172459_7041_autologon64","app":"autologon64","ts":"17:25:02","stage":"PROC_CREATED","launcher_pid":7091,"guest_seen":yes}
+{"exec_id":"2172459_7041_autologon64","app":"autologon64","ts":"17:25:16","stage":"CAPTURED","verdict":"WINE_ALIVE_NO_FRAME","fresh":no,"sha1":"6557d277ffeccfce","sha2":"6557d277ffeccfce"}
+{"exec_id":"2172459_7041_autologon64","app":"autologon64","ts":"17:25:19","stage":"CLEANUP_DONE","verdict":"WINE_ALIVE_NO_FRAME"}

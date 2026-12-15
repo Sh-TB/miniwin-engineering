@@ -1,0 +1,5 @@
+{"exec_id":"2173300_10486_adexplorer64","app":"adexplorer64","ts":"17:33:00","stage":"ARTIFACT_VERIFIED","exe_sha":"e451287843b3927c","exe":"artifacts/portable/dl/adexplorer64.exe"}
+{"exec_id":"2173300_10486_adexplorer64","app":"adexplorer64","ts":"17:33:02","stage":"DISPLAY_READY","display":":90","xvfb_pid":10515}
+{"exec_id":"2173300_10486_adexplorer64","app":"adexplorer64","ts":"17:33:03","stage":"PROC_CREATED","launcher_pid":10535,"guest_seen":yes}
+{"exec_id":"2173300_10486_adexplorer64","app":"adexplorer64","ts":"17:33:18","stage":"CAPTURED","verdict":"WINE_ALIVE_NO_FRAME","fresh":no,"sha1":"7897816ec059b5f6","sha2":"7897816ec059b5f6"}
+{"exec_id":"2173300_10486_adexplorer64","app":"adexplorer64","ts":"17:33:20","stage":"CLEANUP_DONE","verdict":"WINE_ALIVE_NO_FRAME"}

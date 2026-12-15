@@ -1,0 +1,5 @@
+{"exec_id":"2172519_7198_cacheset","app":"cacheset","ts":"17:25:19","stage":"ARTIFACT_VERIFIED","exe_sha":"43203ae51a144e4f","exe":"artifacts/portable/dl/cacheset.exe"}
+{"exec_id":"2172519_7198_cacheset","app":"cacheset","ts":"17:25:21","stage":"DISPLAY_READY","display":":90","xvfb_pid":7228}
+{"exec_id":"2172519_7198_cacheset","app":"cacheset","ts":"17:25:22","stage":"PROC_CREATED","launcher_pid":7248,"guest_seen":yes}
+{"exec_id":"2172519_7198_cacheset","app":"cacheset","ts":"17:25:36","stage":"CAPTURED","verdict":"WINE_ALIVE_NO_FRAME","fresh":no,"sha1":"e9236c745a5a9449","sha2":"e9236c745a5a9449"}
+{"exec_id":"2172519_7198_cacheset","app":"cacheset","ts":"17:25:39","stage":"CLEANUP_DONE","verdict":"WINE_ALIVE_NO_FRAME"}

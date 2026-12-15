@@ -1,0 +1,5 @@
+{"exec_id":"2173220_8711_produkey","app":"produkey","ts":"17:32:20","stage":"ARTIFACT_VERIFIED","exe_sha":"6cf9dbed273e35c0","exe":"artifacts/portable/unpacked/produkey/ProduKey.exe"}
+{"exec_id":"2173220_8711_produkey","app":"produkey","ts":"17:32:22","stage":"DISPLAY_READY","display":":90","xvfb_pid":8746}
+{"exec_id":"2173220_8711_produkey","app":"produkey","ts":"17:32:23","stage":"PROC_CREATED","launcher_pid":8766,"guest_seen":yes}
+{"exec_id":"2173220_8711_produkey","app":"produkey","ts":"17:32:38","stage":"CAPTURED","verdict":"WINE_ALIVE_NO_FRAME","fresh":no,"sha1":"e745bbec5be8fb03","sha2":"e745bbec5be8fb03"}
+{"exec_id":"2173220_8711_produkey","app":"produkey","ts":"17:32:40","stage":"CLEANUP_DONE","verdict":"WINE_ALIVE_NO_FRAME"}
