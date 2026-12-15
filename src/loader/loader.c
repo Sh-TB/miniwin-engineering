@@ -15818,12 +15818,26 @@ __attribute__((ms_abi)) void* mw_FindResourceW(void* hmod, const wchar_t* name, 
     if (!r) {
         mw_SetLastError(1814);
         char wname[80]; size_t wi = 0;
-        for (; name && name[wi] && wi < 39; wi++)
-            wname[wi] = (name[wi] < 0x80) ? (char)name[wi] : '?';
+        /* SW-1693 (M135/G2): name/type may be IS_INTRESOURCE (<0x10000) —
+         * Wine contract (kernel32/resource.c FindResourceW + tests/resource.c):
+         * MAKEINTRESOURCE ids are never dereferenced as strings. The A version
+         * carried the SWEEP-035 guard; the W diag path dereferenced name[]
+         * unconditionally -> cpustres64 (name=0x7a02) SEGV'd inside
+         * mw_FindResourceW at the miss-path wname loop (RIP 0x20ce093). */
+        if ((uintptr_t)name > 0xFFFFu)
+            for (; name[wi] && wi < 39; wi++)
+                wname[wi] = (name[wi] < 0x80) ? (char)name[wi] : '?';
+        else
+            snprintf(wname, sizeof(wname), "#%u", (unsigned)(uintptr_t)name);
         wname[wi] = 0;
+        char tdesc[40];
+        if ((uintptr_t)type > 0xFFFFu && type) {
+            size_t ti = 0;
+            for (; type[ti] && ti < 31; ti++) tdesc[ti] = (type[ti] < 0x80) ? (char)type[ti] : '?';
+            tdesc[ti] = 0;
+        } else snprintf(tdesc, sizeof(tdesc), "#%u", (unsigned)(uintptr_t)type);
         char what[150];
-        snprintf(what, sizeof(what), "type=%ls name=%s hmod=%p",
-                 type ? type : L"?", wname, hmod);
+        snprintf(what, sizeof(what), "type=%s name=%s hmod=%p", tdesc, wname, hmod);
         mw_diag_miss_res(what, 1814);
     }
     return r;
@@ -15834,12 +15848,23 @@ __attribute__((ms_abi)) void* mw_FindResourceExW(void* hmod, const wchar_t* type
     if (!r) {
         mw_SetLastError(1814);
         char wname[80]; size_t wi = 0;
-        for (; name && name[wi] && wi < 39; wi++)
-            wname[wi] = (name[wi] < 0x80) ? (char)name[wi] : '?';
+        /* SW-1693: same IS_INTRESOURCE guard as FindResourceW — FindResourceExW
+         * receives MAKEINTRESOURCE ids equally often (Wine tests/resource.c). */
+        if ((uintptr_t)name > 0xFFFFu)
+            for (; name && name[wi] && wi < 39; wi++)
+                wname[wi] = (name[wi] < 0x80) ? (char)name[wi] : '?';
+        else
+            snprintf(wname, sizeof(wname), "#%u", (unsigned)(uintptr_t)name);
         wname[wi] = 0;
+        char tdesc[40];
+        if ((uintptr_t)type > 0xFFFFu && type) {
+            size_t ti = 0;
+            for (; type[ti] && ti < 31; ti++) tdesc[ti] = (type[ti] < 0x80) ? (char)type[ti] : '?';
+            tdesc[ti] = 0;
+        } else snprintf(tdesc, sizeof(tdesc), "#%u", (unsigned)(uintptr_t)type);
         char what[150];
-        snprintf(what, sizeof(what), "type=%ls name=%s lang=%u hmod=%p",
-                 type ? type : L"?", wname, lang, hmod);
+        snprintf(what, sizeof(what), "type=%s name=%s lang=%u hmod=%p",
+                 tdesc, wname, lang, hmod);
         mw_diag_miss_res(what, 1814);
     }
     return r;
