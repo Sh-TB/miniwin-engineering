@@ -73,3 +73,26 @@
     render their own guest-owned content).
 - wine12 boot under full trace: still slow (prefix not ready this turn);
   scripts/wine12_boot_traced.sh stays the entry point.
+
+
+## SWEEP-132 (2026-12-14, 24-app batch + wine12 kill-mechanism final)
+- 24-app batch (scripts/wine_batch.sh, engine_batch.sh, grid_sheets.py).
+- ENGINE side (24 apps, artifacts verified): autologon64 + desktops64
+  PASS_LAUNCH_RENDER (2 real renders); accessenum/cacheset EXIT rc=1
+  (no paint); adexplorer64/cpustres64/tcpview64/notepad2mod FRONTIER_SW
+  undecoded-instruction crash; devmanview/produkey/everything EXIT rc=0
+  (ran, exited, no paint yet); rest NO_OUTPUT = artifacts missing after
+  sandbox recycle (wine-batch/engine-batch raced on downloads).
+- wine9 side: batch1 frames contaminated by stale Xvfb leftovers
+  (identical nonwhite 0.594 across different apps = same stale frame);
+  batch2 (fresh Xvfb per app) STALLED on first app; then the whole
+  prefix went hang-state after repeated wineserver pkills — a healthy
+  relaunch needs: pkill -9 wine + rm wineserver-* locks + slow start.
+  LESSON: never pkill wineserver mid-loop without full prefix-health
+  recovery; capture per app with FRESH Xvfb + prefix check.
+- wine12 FINAL kill mechanism: SIGSYS arrives as a NON-ptrace-stop
+  (SECCOMP_RET_KILL class) — guard2 (TRACEME + SIGSYS swallow) cannot
+  suppress it (child died sig=31 even attached). Only full-trace boot
+  survives (syscalls stopped before evaluation? — empirically works).
+  wine12_boot_traced.sh timeout raised 570 -> 3000s (needs one long
+  uninterrupted window; 570s never finished prefix creation).

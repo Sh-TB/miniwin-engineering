@@ -9,7 +9,7 @@ W12=/home/z/my-project/workspace/dl/wine-12.0-rc2-amd64/bin/wine
 export WINEPREFIX=/tmp/wp12full
 export WINEDEBUG=-all
 rm -rf /tmp/wp12full
-timeout 570 /tmp/ptrace_tracer "$W12" wineboot -i
+timeout 3000 /tmp/ptrace_tracer "$W12" wineboot -i
 echo "boot rc=$?"
 ls /tmp/wp12full/drive_c 2>/dev/null && \
   echo "PREFIX READY — now test untraced: WINEPREFIX=/tmp/wp12full $W12 notepad"
