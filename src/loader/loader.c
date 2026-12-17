@@ -22637,10 +22637,57 @@ static void mw_engine_paint_children(void* hwnd) {
     int band = mw_menu_band(); /* SW-1520: 20px NC menu band (menu'd windows) */
     if (!nchild && !band) return;
     int painted = 0;
-    mwb_fill(&g_surf, 0, 0, g_surf.w, g_surf.h, 0xC0C0C0); /* dialog face */
+    /* M144 (WS-C, Everything 1.4.1.1028): the pump's distinct-parent walk
+     * (SW-1625 prong 2) also composites CHILD windows that own children —
+     * Everything's statusbar 0x30001 and listview 0x30003 each have a
+     * child, and every one of those paints re-filled the WHOLE surface
+     * with the dialog face, erasing the main window's already-painted
+     * EDIT/LISTVIEW/STATUSBAR (frames 2+ were flat gray after frame 1's
+     * correct 3-control composite). Wine reference dlls/user32/painting.c:
+     * a WM_PAINT update region is CLIPPED to the window's own client rect —
+     * a child's paint can never touch pixels outside itself. Model that:
+     * resolve the painted window's absolute surface rect and clip the
+     * face fill AND the control painting to it. Top-level windows keep the
+     * whole-surface behavior (their client IS the surface). */
+    int fx = 0, fy = 0, fw = g_surf.w, fh = g_surf.h;
+    {
+        int s = mw_child_slot(hwnd);
+        if (s >= 0) { /* hwnd is a child control: walk parents to the surface */
+            int accx = g_child[s].rx, accy = g_child[s].ry, depth = 0;
+            void* par = g_child[s].parent;
+            /* strip the SW-1520 menu-band shift for children of the menu'd
+             * main window: mw_child_set_rect ADDS the band to stored ry, so
+             * the absolute walk must subtract it back once at the root. */
+            int band_sub = 0;
+            while (par && depth < 8) {
+                int ps = mw_child_slot(par);
+                if (ps < 0) break; /* reached a top-level (surface root) */
+                accx += g_child[ps].rx;
+                accy += g_child[ps].ry;
+                par = g_child[ps].parent;
+                depth++;
+            }
+            if (par == MW_GUI_HWND || par == g_main_hwnd) band_sub = band;
+            (void)band_sub;
+            if (accx < 0) accx = 0;
+            if (accy < 0) accy = 0;
+            fx = accx; fy = accy;
+            fw = g_child[s].rw; fh = g_child[s].rh;
+            if (fx + fw > g_surf.w) fw = g_surf.w - fx;
+            if (fy + fh > g_surf.h) fh = g_surf.h - fy;
+            if (fw < 1 || fh < 1) return; /* clipped away entirely */
+        }
+    }
+    if (fh >= g_surf.h && fy == 0) {
+        mwb_fill(&g_surf, 0, 0, g_surf.w, g_surf.h, 0xC0C0C0); /* dialog face */
+    } else {
+        mwb_fill(&g_surf, fx, fy, fw, fh, 0xC0C0C0); /* dialog face, clipped */
+    }
     /* SW-1520: the app menu band — top-level item texts from the RT_MENU
-     * model (File Commands Favorites Options View Help for WinRAR). */
-    if (band) {
+     * model (File Commands Favorites Options View Help for WinRAR).
+     * M144: the band belongs to the top-level frame only; a child-window
+     * composite (clipped above) must never redraw it. */
+    if (band && fy == 0 && fh >= g_surf.h) {
         mw_band_draw(0, g_surf.w, g_surf.h);
         mwb_fill(&g_surf, 0, band - 2, g_surf.w, 2, 0x808080); /* band underline */
     }
@@ -22658,6 +22705,15 @@ static void mw_engine_paint_children(void* hwnd) {
             if (x + w > g_surf.w) w = g_surf.w - x;
             if (y + h > g_surf.h) h = g_surf.h - y;
         }
+        /* M144: also clip to the painted window's own rect (fx/fy/fw/fh)
+         * so a child-parent composite cannot paint outside its bounds —
+         * Wine clips WM_PAINT to the window's client rect. */
+        if (x >= fx + fw || y >= fy + fh) continue;
+        if (x < fx) { w -= fx - x; x = fx; }
+        if (y < fy) { h -= fy - y; y = fy; }
+        if (x + w > fx + fw) w = fx + fw - x;
+        if (y + h > fy + fh) h = fy + fh - y;
+        if (w <= 0 || h <= 0) continue;
         /* label from the UTF-16 store — SW-1627c: encode as UTF-8 so the
          * FreeType path can draw non-ASCII labels (CJK/©/…) instead of
          * the '?' placeholder that made text look broken. */
@@ -22938,6 +22994,9 @@ static void mw_engine_paint_children(void* hwnd) {
     if (painted || band) {
         MW_TRACE("[GUI] composite paint: %d standard controls + menu=%d (SW-1266/1520)",
                  painted, band);
+        MW_TRACE("[GUI][M144] paint hwnd=%p nchild=%d band=%d (live=%d)",
+                 hwnd, nchild, band,
+                 ({ int _n=0; for (int i=0;i<MW_CHILD_MAX;i++) if (g_child[i].live) _n++; _n; }));
         mw_surface_dump("UpdateWindow");
     }
 }
@@ -28421,13 +28480,35 @@ __attribute__((ms_abi)) int mw_wnsprintfA(char* buf, int cch, const char* fmt, .
     return out;
 }
 __attribute__((ms_abi)) int mw_SetMenu(void* hwnd, void* menu) {
-    if (hwnd == MW_GUI_HWND) g_main_menu = menu;
+    /* M144 (WS-C, Everything 1.4.1.1028): real Windows binds a menu to ANY
+     * top-level window (wine dlls/user32/menu.c SetMenu -> WIN_SetMenu on
+     * the given hwnd). The legacy identity check dropped menus set on
+     * SW-1382 minted top-levels (Everything's main = 0x11000 called
+     * SetMenu(menu=0x50001) -> silently ignored -> no menu band, while
+     * Wine renders the File/Commands/Favorites/Options/Search/View/Help
+     * bar). Track the LAST SetMenu'd top-level as the menu'd main window
+     * so the SW-1520 band + mw_menu_band() keep working for minted mains;
+     * children still refuse menus (ERROR_INVALID_WINDOW_HANDLE). */
+    if (hwnd == MW_GUI_HWND || mw_toplevel_find(hwnd) >= 0) {
+        g_main_menu = menu;
+        if (menu) g_main_hwnd = hwnd; /* SW-1520 band binds to this window */
+        MW_TRACE("SetMenu(hwnd=%p, menu=%p) -> TRUE (M144 toplevel bind)", hwnd, menu);
+        return 1;
+    }
+    int s = mw_child_slot(hwnd);
+    if (s >= 0) {
+        MW_TRACE("SetMenu(child %p) -> FALSE (real Windows: menu on child invalid)", hwnd);
+        return 0;
+    }
     MW_TRACE("SetMenu(hwnd, menu=%p) -> TRUE", menu);
     return 1;
 }
 __attribute__((ms_abi)) void* mw_GetMenu(void* hwnd) {
-    MW_TRACE("GetMenu(hwnd=%p) -> %p", hwnd, (hwnd == MW_GUI_HWND) ? g_main_menu : NULL);
-    return (hwnd == MW_GUI_HWND) ? g_main_menu : NULL;
+    /* M144: mirror SetMenu — the menu follows the window it was bound to
+     * (legacy identity OR the SW-1520 menu'd main window). */
+    void* m = (hwnd == MW_GUI_HWND || hwnd == g_main_hwnd) ? g_main_menu : NULL;
+    MW_TRACE("GetMenu(hwnd=%p) -> %p", hwnd, m);
+    return m;
 }
 __attribute__((ms_abi)) int mw_DrawMenuBar(void* hwnd) {
     MW_TRACE("DrawMenuBar(hwnd=%p) -> TRUE", hwnd);
@@ -42800,6 +42881,114 @@ __attribute__((ms_abi)) uint32_t mw_PrintDlgExW(void* pdlgex) {
  * sends time out (IP_REQ_TIMED_OUT 11010), close succeeds. */
 #define MW_ICMP_BASE 0x00E80000u
 static uint32_t g_icmp_next = 1;
+/* ---- M144 (WS-C, tcpview64 3.11): atlthunk.dll — ATL CWndProcThunk ----
+ * Wine reference dlls/atlthunk/atlthunk.c: the four exports give ATL its
+ * per-window thiscall adapter. tcpview64 (ATL/Sysinternals) LoadLibraryA's
+ * atlthunk.dll after RegisterClassExW, GetProcAddress's all four, got NULL
+ * everywhere (known-DLL identity existed, dispatch table had no exports)
+ * and unwound to ExitProcess(0) BEFORE creating its window — 0 frames.
+ * Contract modeled after wine:
+ *   AllocateData() -> mint handle into a small thunk table
+ *   InitData(h, proc, this) -> record the (proc,this) pair
+ *   DataToCode(h) -> RWX stub:  mov rcx,<this>; mov rax,<proc>; jmp rax
+ *     (x64 window-proc args are RCX=hwnd, RDX=msg, R8=wp, R9=lp; the thunk
+ *      overwrites RCX with the ATL object pointer and tail-jumps the member
+ *      proc — exactly wine's thunk shape)
+ *   FreeData(h) -> slot freed
+ * Guest-executable memory: mmap RWX (same trust level as the loaded PE
+ * image itself, which is already RWX at 1495). */
+#define MW_ATLTHUNK_MAX 16
+typedef struct { int live; void* proc; void* thisp; uint8_t* code; } MwAtlThunk;
+static MwAtlThunk g_atlthunk[MW_ATLTHUNK_MAX];
+static uint32_t g_atlthunk_base = 0x00EA0000u; /* mint handle space (no collisions: ICMP=0xE8) */
+__attribute__((ms_abi)) void* mw_AtlThunk_AllocateData(void) {
+    for (int i = 0; i < MW_ATLTHUNK_MAX; i++) {
+        if (!g_atlthunk[i].live) {
+            g_atlthunk[i].live = 1;
+            g_atlthunk[i].proc = NULL;
+            g_atlthunk[i].thisp = NULL;
+            g_atlthunk[i].code = NULL;
+            void* h = (void*)(uintptr_t)(g_atlthunk_base + (uint32_t)i);
+            MW_TRACE("AtlThunk_AllocateData -> %p", h);
+            return h;
+        }
+    }
+    MW_TRACE("AtlThunk_AllocateData -> NULL (table full)");
+    return NULL;
+}
+__attribute__((ms_abi)) uint32_t mw_AtlThunk_InitData(void* h, void* proc, void* thisp) {
+    uint32_t idx = (uint32_t)(uintptr_t)h - g_atlthunk_base;
+    if (idx >= MW_ATLTHUNK_MAX || !g_atlthunk[idx].live) {
+        MW_TRACE("AtlThunk_InitData(%p) -> ERROR_INVALID_PARAMETER", h);
+        return 87u; /* ERROR_INVALID_PARAMETER */
+    }
+    g_atlthunk[idx].proc = proc;
+    g_atlthunk[idx].thisp = thisp;
+    MW_TRACE("AtlThunk_InitData(%p proc=%p this=%p) -> 0", h, proc, thisp);
+    return 0; /* ERROR_SUCCESS */
+}
+__attribute__((ms_abi)) void* mw_AtlThunk_DataToCode(void* h) {
+    uint32_t idx = (uint32_t)(uintptr_t)h - g_atlthunk_base;
+    if (idx >= MW_ATLTHUNK_MAX || !g_atlthunk[idx].live || !g_atlthunk[idx].proc) {
+        MW_TRACE("AtlThunk_DataToCode(%p) -> NULL (bad handle)", h);
+        return NULL;
+    }
+    if (!g_atlthunk[idx].code) {
+        uint8_t* code = (uint8_t*)mmap(NULL, 4096, PROT_READ | PROT_WRITE | PROT_EXEC,
+                                      MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (code == MAP_FAILED) {
+            MW_TRACE("AtlThunk_DataToCode(%p) -> NULL (mmap failed)", h);
+            return NULL;
+        }
+        uint8_t* p = code;
+        *p++ = 0x48; *p++ = 0xB9; /* mov rcx, imm64 */
+        uint64_t th = (uint64_t)(uintptr_t)g_atlthunk[idx].thisp;
+        memcpy(p, &th, 8); p += 8;
+        *p++ = 0x48; *p++ = 0xB8; /* mov rax, imm64 */
+        uint64_t pr = (uint64_t)(uintptr_t)g_atlthunk[idx].proc;
+        memcpy(p, &pr, 8); p += 8;
+        *p++ = 0xFF; *p++ = 0xE0; /* jmp rax */
+        __builtin___clear_cache((char*)code, (char*)p);
+        g_atlthunk[idx].code = code;
+    }
+    MW_TRACE("AtlThunk_DataToCode(%p) -> code %p (mov rcx,this; mov rax,proc; jmp rax)",
+             h, g_atlthunk[idx].code);
+    return g_atlthunk[idx].code;
+}
+__attribute__((ms_abi)) void mw_AtlThunk_FreeData(void* h) {
+    uint32_t idx = (uint32_t)(uintptr_t)h - g_atlthunk_base;
+    if (idx < MW_ATLTHUNK_MAX && g_atlthunk[idx].live) {
+        if (g_atlthunk[idx].code) munmap(g_atlthunk[idx].code, 4096);
+        memset(&g_atlthunk[idx], 0, sizeof(MwAtlThunk));
+        MW_TRACE("AtlThunk_FreeData(%p) -> freed", h);
+    }
+}
+/* M144: GetOwnerModuleFromTcp/Udp[Tcp6/Udp6] — wine 9.0 does NOT implement
+ * these either (wine's tcpview run aborts on 'unimplemented function
+ * IPHLPAPI.DLL.GetOwnerModuleFromTcpEntry'); the honest model answers
+ * ERROR_NOT_FOUND so the caller skips the owner column instead of
+ * dereferencing garbage. */
+__attribute__((ms_abi)) uint32_t mw_GetOwnerModuleFromTcpEntry(const void* row, void* owner, void* size) {
+    (void)row; (void)owner;
+    if (size) *(uint32_t*)size = 0;
+    MW_TRACE("GetOwnerModuleFromTcpEntry -> ERROR_NOT_FOUND (wine-parity)");
+    return 1168u; /* ERROR_NOT_FOUND */
+}
+__attribute__((ms_abi)) uint32_t mw_GetOwnerModuleFromTcp6Entry(const void* row, void* owner, void* size) {
+    (void)row; (void)owner;
+    if (size) *(uint32_t*)size = 0;
+    return 1168u;
+}
+__attribute__((ms_abi)) uint32_t mw_GetOwnerModuleFromUdpEntry(const void* row, void* owner, void* size) {
+    (void)row; (void)owner;
+    if (size) *(uint32_t*)size = 0;
+    return 1168u;
+}
+__attribute__((ms_abi)) uint32_t mw_GetOwnerModuleFromUdp6Entry(const void* row, void* owner, void* size) {
+    (void)row; (void)owner;
+    if (size) *(uint32_t*)size = 0;
+    return 1168u;
+}
 __attribute__((ms_abi)) void* mw_IcmpCreateFile(void) {
     void* h = (void*)(uintptr_t)(MW_ICMP_BASE | (g_icmp_next++ & 0xFFFFu));
     MW_TRACE("IcmpCreateFile -> %p", h);
@@ -47214,6 +47403,16 @@ ENTRY("GDI32.DLL", "GetCharacterPlacementW",                mw_GetCharacterPlace
     ENTRY("iphlpapi.dll", "GetIfEntry2",                        mw_GetIfEntry2),
     ENTRY("iphlpapi.dll", "FreeMibTable",                       mw_FreeMibTable),
     ENTRY("iphlpapi.dll", "GetExtendedTcpTable",                mw_GetExtendedTcpTable),
+    /* M144 (WS-C tcpview64): ATL thunk contract + wine-parity owner-module
+     * errors — tcpview exited before its first window without these. */
+    ENTRY("iphlpapi.dll", "GetOwnerModuleFromTcpEntry",        mw_GetOwnerModuleFromTcpEntry),
+    ENTRY("iphlpapi.dll", "GetOwnerModuleFromTcp6Entry",       mw_GetOwnerModuleFromTcp6Entry),
+    ENTRY("iphlpapi.dll", "GetOwnerModuleFromUdpEntry",        mw_GetOwnerModuleFromUdpEntry),
+    ENTRY("iphlpapi.dll", "GetOwnerModuleFromUdp6Entry",       mw_GetOwnerModuleFromUdp6Entry),
+    ENTRY("atlthunk.dll", "AtlThunk_AllocateData",             mw_AtlThunk_AllocateData),
+    ENTRY("atlthunk.dll", "AtlThunk_InitData",                 mw_AtlThunk_InitData),
+    ENTRY("atlthunk.dll", "AtlThunk_DataToCode",               mw_AtlThunk_DataToCode),
+    ENTRY("atlthunk.dll", "AtlThunk_FreeData",                 mw_AtlThunk_FreeData),
     ENTRY("iphlpapi.dll", "GetExtendedUdpTable",                mw_GetExtendedUdpTable),
     ENTRY("KERNEL32.DLL", "GetLogicalProcessorInformation",     mw_GetLogicalProcessorInformation),
     ENTRY("mpr.dll", "WNetGetConnectionW",                      mw_WNetGetConnectionW),
