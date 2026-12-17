@@ -18620,6 +18620,7 @@ typedef struct {
     uint32_t id;        /* HMENU param == control id for children */
     char     cls[16];   /* "BUTTON"/"EDIT"/"STATIC"/"LISTBOX"/"SCROLLBAR"/"COMBOBOX" */
     uint16_t text[128]; /* control text (UTF-16, as the guest set/read it) */
+    uint8_t  dlgchild;  /* M148: created from a DLGTEMPLATE (EndDialog retires exactly these) */
     uint8_t  checked;   /* BM_SETCHECK state */
     uint8_t  enabled;
     /* SW-1587 (SWEEP-114): creation style plane. wine user32 GWL_STYLE
@@ -18689,6 +18690,13 @@ static void* g_popup_menu = 0;
 static int   g_popup_x = 0, g_popup_y = 0;
 static void  mw_popup_draw(void); /* fwd: defined in the menu plane */
 static int g_band_items_n = 0; /* M147: menu-bar item rects (filled by mw_band_draw) */
+/* M148 fwd: the live-dialog state (defined with mw_dialog_run; the pump's
+ * click routing reads it — clicks land in dialog template buttons). */
+typedef int (__attribute__((ms_abi)) *MwDlgProc)(void* hwnd, uint32_t msg,
+                                                 uintptr_t wp, intptr_t lp);
+static MwDlgProc g_dialog_live_proc;
+static void*    g_dialog_live_hwnd;
+static uint8_t  g_dialog_live;
 static struct { int x, w; void* sub; } g_band_rect[24];
 /* SW-1587: legacy main-window creation style plane (window #1 identity). */
 static uint32_t g_main_style, g_main_exstyle;
@@ -24510,6 +24518,34 @@ static int mw_gui_next_event(void* msg, void* hwnd, int consume, const char* api
         if (consume)
             MW_TRACE("[GUI-EVENT] #%d %s -> WM_LBUTTON%s %d,%d",
                      g_delivered, api, was_down ? "DOWN" : "UP", x, y);
+        if (!was_down && g_dialog_live && g_dialog_live_proc) {
+            /* M148: dialog button click -> BN_CLICKED with the child's OWN
+             * id (real Windows: the button proc posts WM_COMMAND(
+             * MAKEWPARAM(id, BN_CLICKED), child_hwnd) on release; the old
+             * canned model never routed real clicks, so WinRAR's nag Close
+             * (=IDCANCEL) could never be pressed). */
+            for (int bi = 0; bi < MW_CHILD_MAX; bi++) {
+                if (!g_child[bi].live || g_child[bi].parent != MW_GUI_HWND) continue;
+                if (x < g_child[bi].rx || y < g_child[bi].ry ||
+                    x >= g_child[bi].rx + g_child[bi].rw ||
+                    y >= g_child[bi].ry + g_child[bi].rh) continue;
+                int isbtn = mw_child_cls_is(bi, "BUTTON") ||
+                            mw_child_cls_is(bi, "STATIC") ||
+                            mw_child_cls_is(bi, "COMBOBOX") ||
+                            mw_child_cls_is(bi, "EDIT") ||
+                            mw_child_cls_is(bi, "LISTBOX");
+                if (!isbtn) continue;
+                MW_TRACE("[M148] dialog child id=%u cls=%s clicked at %d,%d -> WM_COMMAND",
+                         g_child[bi].id, g_child[bi].cls, x, y);
+                mw_call_cb4((void*)(uintptr_t)g_dialog_live_proc,
+                            (uintptr_t)g_dialog_live_hwnd,
+                            0x0111u /* WM_COMMAND */,
+                            (uintptr_t)(((0u /* BN_CLICKED */) << 16) |
+                                        (g_child[bi].id & 0xFFFFu)),
+                            (intptr_t)(uint32_t)(MW_CHILD_BASE | (uintptr_t)(bi + 1)));
+                break;
+            }
+        }
     } else if (g_rclicki < g_rclickn) {
         /* M147 Phase 4: right-click delivery — WM_RBUTTONDOWN(0x204)/
          * WM_RBUTTONUP(0x205) with MK_RBUTTON(2); context menus attach
@@ -26864,9 +26900,6 @@ static int g_dialog_result = 0;
 #define MWWM_INITDIALOG 0x0110u
 #define MWWM_COMMAND    0x0111u
 #define MW_IDOK         1
-
-typedef int (__attribute__((ms_abi)) *MwDlgProc)(void* hwnd, uint32_t msg,
-                                                 uintptr_t wp, intptr_t lp);
 /* ---- SWEEP-022 SW-921..925: real DLGTEMPLATE walk ----
  * Creates template children in the SAME child registry CreateWindowEx
  * uses, so GetDlgItem/SendDlgItemMessage/SetDlgItemText resolve on the
@@ -26925,6 +26958,10 @@ static void mw_dialog_create_children(void* dlg, const void* tmpl) {
         if (ttl[0] != 0xFFFFu) txt = (const void*)ttl; /* ordinal title = none */
         if (sc) {
             void* h = mw_child_register(sc, dlg, (void*)(uintptr_t)id, txt, 1, NULL);
+            { /* M148: mark as dialog-template child (EndDialog retires only these) */
+                int rs = mw_child_slot(h);
+                if (rs >= 0) g_child[rs].dlgchild = 1;
+            }
             /* SW-1587: capture the template item style (wine dialog.c
              * DIALOG_CreateControls32 ORs WS_CHILD into the template style
              * before CreateWindowExW — DLGITEMTEMPLATE style is words 0-1,
@@ -26998,20 +27035,50 @@ static long long mw_call_cb4(void* proc, uintptr_t a0, uintptr_t a1, uintptr_t a
     typedef long long (__attribute__((ms_abi)) *cb_t)(uintptr_t, uintptr_t, uintptr_t, intptr_t);
     return ((cb_t)proc)(a0, a1, a2, a3);
 }
+/* M148: LIVE dialog model — the old mw_dialog_run sent a CANNED
+ * WM_COMMAND(IDOK) right after WM_INITDIALOG, so real dialogs never
+ * interacted: WinRAR's evaluation nag got IDOK it never asked for (the
+ * Close button is IDCANCEL), DialogBoxParam "returned" instantly and the
+ * nag stayed on screen forever. Real contract (wine dlls/user32/dialog.c
+ * DIALOG_DoDialogBox): the dialog shows, receives REAL user WM_COMMANDs
+ * with the pressed control's own id, and EndDialog closes it. The engine's
+ * pump is non-blocking, so DialogBox* returns after INITDIALOG and the
+ * dialog stays LIVE (g_dialog_* state) until a real EndDialog. */
+static MwDlgProc g_dialog_live_proc = 0;
+static void*    g_dialog_live_hwnd = NULL; /* pseudo-HWND of the live dialog */
+static uint8_t  g_dialog_live = 0;
+
 static int mw_dialog_run(MwDlgProc proc, intptr_t init_param) {
     if (!proc) return MW_IDOK;
     void* hwnd = (void*)(uintptr_t)0x00010001; /* pseudo-HWND (house style) */
     g_dialog_result = 0;
-    MW_TRACE("Dialog: WM_INITDIALOG proc=%p", (void*)proc);
+    g_dialog_live_proc = proc;
+    g_dialog_live_hwnd = hwnd;
+    g_dialog_live = 1;
+    MW_TRACE("Dialog: WM_INITDIALOG proc=%p (live model)", (void*)proc);
     mw_call_cb4(proc, (uintptr_t)hwnd, MWWM_INITDIALOG, 0, init_param);
-    MW_TRACE("Dialog: WM_COMMAND(IDOK) proc=%p", (void*)proc);
-    mw_call_cb4(proc, (uintptr_t)hwnd, MWWM_COMMAND, (uintptr_t)MW_IDOK, 0); /* lparam = control hwnd = none */
-    return g_dialog_result ? g_dialog_result : MW_IDOK;
+    return g_dialog_result ? g_dialog_result : 0; /* no canned IDOK (M148) */
 }
 __attribute__((ms_abi)) int mw_EndDialog(void* hwnd, intptr_t result) {
     (void)hwnd;
     g_dialog_result = (int)result;
-    MW_TRACE("EndDialog(result=%lld)", (long long)result);
+    /* M148: EndDialog CLOSES the live dialog — real Windows destroys the
+     * dialog window and its template children (wine dlls/user32/dialog.c
+     * DIALOG_DoDialogBox -> DestroyWindow). The template children are the
+     * only MW_GUI_HWND-parented entries in the child registry, so retiring
+     * them removes the dialog from the compositor; without this the nag
+     * stayed painted forever after EndDialog. */
+    g_dialog_live = 0;
+    g_dialog_live_proc = 0;
+    for (int di = 0; di < MW_CHILD_MAX; di++) {
+        if (g_child[di].live && g_child[di].dlgchild) {
+            g_child[di].live = 0;
+            MW_TRACE("[M148] EndDialog retires dialog child id=%u cls=%s",
+                     g_child[di].id, g_child[di].cls);
+        }
+    }
+    MW_TRACE("EndDialog(result=%lld) -> dialog closed", (long long)result);
+    mw_gui_request_paint(); /* M148: composite so the post-close surface lands in a frame */
     return 1; /* TRUE */
 }
 __attribute__((ms_abi)) intptr_t mw_DialogBoxIndirectParamW(void* hinst,
@@ -31772,6 +31839,7 @@ static void mw_dlg_register_item(int sc, void* dlg, uint32_t id,
         snprintf(g_child[i].cls, sizeof(g_child[i].cls), "%s",
                  sc ? mw_sysclass_name(sc) : cls_fallback);
         if (text) mw_w16cpy(g_child[i].text, (const uint16_t*)text, 128);
+        g_child[i].dlgchild = 1; /* M148: DLGTEMPLATEEX child (EndDialog retires these) */
         MW_TRACE("[GUI] dlg child id=%lu %s %dx%d@%d,%d -> HWND %p (SW-1206/1266)",
                  (unsigned long)id, g_child[i].cls, rw, rh, rx, ry, g_child[i].hwnd);
         return;
