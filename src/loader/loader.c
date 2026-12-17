@@ -19432,6 +19432,13 @@ static int mw_tb_pool_add(MwChild* c, const uint16_t* s) {
     c->tb_pool[idx][k] = 0;
     return idx;
 }
+/* M146: forward decls — the STATUSBAR self-position case references the
+ * GUI block's surface metrics and menu-band model; mw_commonctl_msg is
+ * defined before them. */
+static void* g_main_hwnd;      /* SW-1520 fwd (definition in GUI block) */
+static int g_win_w;            /* fwd */
+static int g_win_h;            /* fwd */
+static int mw_menu_band(void); /* fwd: SW-1520 band model */
 static int mw_commonctl_msg(int s, uint32_t msg, uintptr_t wp, long long lp, long long* out) {
     MwChild* c = &g_child[s];
     if (mw_child_cls_is(s, "ComboBoxEx32")) { /* SW-1551 */
@@ -19440,6 +19447,32 @@ static int mw_commonctl_msg(int s, uint32_t msg, uintptr_t wp, long long lp, lon
     }
     if (mw_child_cls_is(s, "STATUSBAR")) {
         switch (msg) {
+        case 0x0005u: { /* M146 (P3-A): WM_SIZE — comctl32 statusbar
+                        * self-position: wine dlls/comctl32/status.c
+                        * STATUSBAR_WM_SIZE moves the bar to the BOTTOM of
+                        * its parent's client and re-sizes itself to the
+                        * full parent width (the bar is a bottom-docked
+                        * control). Everything forwards WM_SIZE to its
+                        * second statusbar 0x30005 expecting exactly this —
+                        * v1 left it at its 1x1 creation rect. Height: the
+                        * standard statusbar row (SB part height = the
+                        * engine's 20px chrome row). */
+            void* par = c->parent;
+            int pw = g_win_w, ph = g_win_h, bandh = mw_menu_band();
+            int ps = mw_child_slot(par);
+            if (ps >= 0) { pw = g_child[ps].rw; ph = g_child[ps].rh + g_child[ps].ry; }
+            else if (par == MW_GUI_HWND || par == g_main_hwnd) {
+                ph = g_win_h; /* parent client = window minus band */
+            }
+            int sh = 20;
+            int sbh = (c->sb_parts > 0 && c->sb_partx[0] > 0) ? sh : sh;
+            (void)sbh;
+            mw_child_set_rect(c->hwnd, 0, (ph - bandh) - sh, pw, sh);
+            MW_TRACE("[M146] STATUSBAR self-position %dx%d@0,%d (parent %p)",
+                     pw, sh, (ph - bandh) - sh, par);
+            *out = 0;
+            return 1;
+        }
         case 0x404u: { /* SB_SETPARTS: capture + TRUE (SW-803 contract) */
             int n = (int)wp; *out = 1;
             if (n > 4) n = 4;
