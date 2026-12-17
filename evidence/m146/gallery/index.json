@@ -1,0 +1,20 @@
+{
+ "everything": {
+  "wine_sha256_16": "ec9ca99af402e3eb",
+  "miniwin_sha256_16": "b7e0df01fafc7d5a",
+  "pair_sha256_16": "8f3fc156d6561c80",
+  "frames": 24
+ },
+ "produkey": {
+  "wine_sha256_16": "2823e03a474cdf9f",
+  "miniwin_sha256_16": "4c267495e9556353",
+  "pair_sha256_16": "0d6588cd1507d089",
+  "frames": 3
+ },
+ "npp": {
+  "wine_sha256_16": "25fa1f237c12cb41",
+  "miniwin_sha256_16": "2313dabd972f6709",
+  "pair_sha256_16": "f29dd749bf1712d0",
+  "frames": 21
+ }
+}
