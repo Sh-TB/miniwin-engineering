@@ -13088,6 +13088,15 @@ static int mw_reg_compose(void* root, const wchar_t* sub, uint16_t* out) {
     return rs;
 }
 __attribute__((ms_abi)) int32_t mw_RegOpenKeyExW(void* key, const wchar_t* sub, uint32_t opts, uint32_t access, void** result) {
+    /* M146 (P3-B): seed BEFORE the first open — v1 seeded lazily inside
+     * mw_reg_slot (first slot lookup), but ProduKey's FIRST RegOpenKeyExW
+     * missed the not-yet-seeded HKLM\...\CurrentVersion
+     * (trace line 3: ERROR_PATH_NOT_FOUND before line 10's "reg seed"),
+     * its product-scan logic abandoned that branch and never called
+     * RegQueryInfoKeyA/RegEnumValueA (0 calls in trace) -> empty list.
+     * mw_reg_seed_windows is idempotent (g_reg_seeded), so the nested
+     * opens inside the seed itself are safe. */
+    mw_reg_seed_windows();
     (void)opts; (void)access;
     mw32_sentinel_check_at("RegOpen-entry"); /* SW-1558 */
     uint16_t path[MW_REG_PATHN];
@@ -14272,6 +14281,7 @@ __attribute__((ms_abi)) int32_t mw_RegEnumKeyExW(void* key, uint32_t idx, wchar_
     return 259;
 }
 __attribute__((ms_abi)) int32_t mw_RegEnumValueW(void* key, uint32_t idx, wchar_t* name, uint32_t* ncap, void* res, uint32_t* type, void* data, uint32_t* size) {
+    MW_TRACE("RegEnumValueW(key=%p idx=%u) enter", key, idx); /* M146 P3-B observability */
     (void)res;
     int i = mw_reg_slot(key);
     if (i < 0) { mw_SetLastError(6); return 6; }
@@ -14294,6 +14304,7 @@ __attribute__((ms_abi)) int32_t mw_RegEnumValueW(void* key, uint32_t idx, wchar_
     return 0;
 }
 __attribute__((ms_abi)) int32_t mw_RegQueryInfoKeyW(void* key, wchar_t* cls, uint32_t* ccap, void* res, uint32_t* subkeys, uint32_t* maxsub, uint32_t* maxcls, uint32_t* values, uint32_t* maxval, uint32_t* maxdata, uint32_t* secdesc, void* time) {
+    MW_TRACE("RegQueryInfoKeyW(key=%p) enter", key); /* M146 P3-B observability */
     (void)cls; (void)ccap; (void)res; (void)maxcls; (void)secdesc; (void)time;
     int i = mw_reg_slot(key);
     if (i < 0) { mw_SetLastError(6); return 6; }
