@@ -1,0 +1,14 @@
+{
+ "winrar_nag_closed": {
+  "app": "WinRAR.exe",
+  "frame_sha256_16": "0bcbe9afeb6e51af",
+  "evidence_sha256_16": "5f3372009a0f8838",
+  "frames": 5
+ },
+ "everything_typed": {
+  "app": "everything.exe",
+  "frame_sha256_16": "c8796a7fd7f24255",
+  "evidence_sha256_16": "4d116b584babda58",
+  "frames": 32
+ }
+}
