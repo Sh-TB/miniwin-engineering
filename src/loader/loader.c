@@ -18994,6 +18994,7 @@ struct MWBmp; /* file-scope tag: completes at the GDI block typedef below */
 static int mw_tb_imglist_append(MwChild* c, const struct MWBmp* src, int ncell,
                                 int bcx, int bcy);
 static struct MWBmp* mw_imgl_srcbmp(void* hbmp);
+__attribute__((ms_abi)) void* mw_LoadBitmapW(void* hinst, const void* name); /* M147 fwd: defined in the resource plane */
 static int mw_tb_addbitmap_msg(MwChild* c, uintptr_t lp);
 __attribute__((ms_abi)) void* mw_ImageList_Create(int cx, int cy, uint32_t flags,
                                                   int cInitial, int cGrow);
@@ -22511,6 +22512,24 @@ static int mw_tb_addbitmap_msg(MwChild* c, uintptr_t lp) {
         }
     } else if ((void*)(uintptr_t)nid != NULL) {
         struct MWBmp* src = mw_imgl_srcbmp((void*)(uintptr_t)nid);
+        if (!src && (uintptr_t)hinst == 0 && (uintptr_t)nid > 0xFFFFu && g_image_base) {
+            /* M147 (Phase 3, WinRAR): hinst=NULL + a RESOURCE ID — wine
+             * dlls/comctl32/toolbar.c TOOLBAR_AddBitmap resolves the strip
+             * from the caller's module (WinRAR passes nid=0x52015 with
+             * hinst=NULL; real comctl32 renders the strip, so it lives in
+             * the caller's PE resources). v1 treated nid as a host bitmap
+             * handle -> NULL -> no images -> the toolbar's image list was
+             * never populated (trace: "[TB] ADDBITMAP ... -> 0", zero
+             * ImageList_Add) -> placeholder buttons. Load the strip via
+             * the engine's resource walker (the LoadBitmapW route) and
+             * slice it per the toolbar's button size. */
+            void* hb = mw_LoadBitmapW((void*)g_image_base,
+                                      (const void*)(uintptr_t)(uint32_t)(uintptr_t)nid);
+            if (hb) src = mw_imgl_srcbmp(hb);
+            if (src)
+                MW_TRACE("[TB] ADDBITMAP resource strip nid=0x%x -> %dx%d",
+                         (unsigned)(uintptr_t)nid, src->w, src->h);
+        }
         if (src) {
             int bcx = c->tb_bitcx ? c->tb_bitcx : src->w;
             int bcy = c->tb_bitcy ? c->tb_bitcy : src->h;
