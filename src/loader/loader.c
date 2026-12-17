@@ -44595,10 +44595,191 @@ __attribute__((ms_abi)) uint32_t mw_NtInitiatePowerAction(uint32_t action, uint3
     (void)action; (void)flags;
     return 0xC0000002u; /* STATUS_NOT_IMPLEMENTED */
 }
+/* ---- M149 A: the NT directory contract (wine dlls/ntdll/dir.c) ----
+ * WinRAR 7.12 fills its file pane by DIRECT NT enumeration: wine relay
+ * shows RtlDosPathNameToNtPathName_U(L"C:\...") -> NtOpenFile(FILE_LIST_
+ * DIRECTORY) -> NtQueryDirectoryFile(FileBothDirectoryInformation) x50 —
+ * NO FindFirstFileExW anywhere. v1 had no NT path model (NtOpenFile
+ * answered STATUS_OBJECT_NAME_NOT_FOUND and the other two exports were
+ * absent), so the fill aborted before any traceable call and the pane
+ * stayed empty forever. This implements the trio over the same host
+ * filesystem the Find* family uses (w3_normalize_path + readdir). */
+#define MW_NTFD_BASE 0x00EE0000u
+typedef struct { /* one open NT directory handle */
+    uint8_t  live;
+    uint32_t cookie;
+    char     path[4096];  /* HOST path of the directory */
+    DIR*     d;           /* readdir cursor (NULL until first query) */
+    uint16_t mask[256];   /* optional FileMask filter (UTF-16) */
+} MwNtDir;
+static MwNtDir g_ntdir[16];
+static int mw_ntdir_slot(uint32_t cookie) {
+    for (int i = 0; i < 16; i++)
+        if (g_ntdir[i].live && g_ntdir[i].cookie == cookie) return i;
+    return -1;
+}
+__attribute__((ms_abi)) int mw_RtlDosPathNameToNtPathName_U(const uint16_t* dos,
+        void* ntpath_us, void** filepart, void* curdir) {
+    (void)curdir;
+    if (!dos || !ntpath_us) return 0;
+    char p8[4096];
+    if (w3_w16_to_utf8z(dos, p8, sizeof(p8)) < 0) return 0;
+    char np8[4096];
+    snprintf(np8, sizeof(np8), "%s", p8);
+    w3_normalize_path(np8);
+    /* NT form: \??\ + the DOS path with backslashes (wine
+     * dlls/ntdll/path.c RtlDosPathNameToNtPathName_U) */
+    wchar_t nt[4096];
+    int n = 0;
+    const wchar_t pre[4] = { '\\', '?', '?', '\\' };
+    for (int i = 0; i < 4; i++) nt[n++] = pre[i];
+    for (const char* q = np8; *q && n < 4090; q++) {
+        unsigned char c = (unsigned char)*q;
+        nt[n++] = (c == '/') ? (wchar_t)'\\' : (wchar_t)c;
+    }
+    nt[n] = 0;
+    /* UNICODE_STRING x64: Length@0, MaximumLength@2, Buffer@8 (bytes) */
+    uint32_t bytes = (uint32_t)n * 2u;
+    *(uint16_t*)(char*)ntpath_us = (uint16_t)bytes;
+    *(uint16_t*)((char*)ntpath_us + 2) = (uint16_t)(bytes + 2);
+    *(void**)((char*)ntpath_us + 8) = (void*)nt;
+    if (filepart) {
+        *filepart = NULL;
+        for (int i = n - 1; i >= 0; i--)
+            if (nt[i] == (wchar_t)'\\') { *filepart = (void*)&nt[i + 1]; break; }
+    }
+    MW_TRACE("RtlDosPathNameToNtPathName_U(%s) -> NT %d wchars", np8, n);
+    return 1;
+}
 __attribute__((ms_abi)) uint32_t mw_NtOpenFile(void** handle, uint32_t access, void* attrs,
         void* iosb, uint32_t share, uint32_t options) {
-    (void)handle; (void)access; (void)attrs; (void)iosb; (void)share; (void)options;
-    return 0xC0000034u; /* STATUS_OBJECT_NAME_NOT_FOUND (no NT path model) */
+    (void)access; (void)share; (void)options;
+    if (!handle || !attrs || !iosb) return 0xC000000Du; /* STATUS_INVALID_PARAMETER */
+    *handle = NULL;
+    /* OBJECT_ATTRIBUTES x64: Length@0, RootDirectory@8, ObjectName@16,
+     * Attributes@24; UNICODE_STRING: Length@0, Max@2, Buffer@8 */
+    const void* us = *(void* const*)((const uint8_t*)attrs + 16);
+    if (!us) return 0xC000000Du;
+    uint16_t blen = *(const uint16_t*)us;
+    const uint16_t* buf = *(const uint16_t* const*)((const uint8_t*)us + 8);
+    if (!buf || !blen) return 0xC000000Du;
+    char p8[4096];
+    int nn = 0;
+    for (int i = 0; i < blen / 2 && nn < 4090; i++) {
+        uint16_t c = buf[i];
+        p8[nn++] = (c >= 0x20 && c < 0x7F) ? (char)c : '_';
+    }
+    p8[nn] = 0;
+    /* strip the \??\ NT prefix -> the DOS path -> the host path */
+    const char* dos = p8;
+    if ((p8[0] == '\\' || p8[0] == '/') && p8[1] == '?' && p8[2] == '?' &&
+        (p8[3] == '\\' || p8[3] == '/'))
+        dos = p8 + 4;
+    char np8[4096];
+    snprintf(np8, sizeof(np8), "%s", dos);
+    w3_normalize_path(np8);
+    struct stat st;
+    if (stat(np8, &st) != 0) {
+        *(uint64_t*)iosb = 0xC0000034ull; /* STATUS_OBJECT_NAME_NOT_FOUND */
+        MW_TRACE("NtOpenFile(%s) -> STATUS_OBJECT_NAME_NOT_FOUND", np8);
+        return 0xC0000034u;
+    }
+    if (!S_ISDIR(st.st_mode)) return 0xC0000034u; /* only directory opens modeled */
+    int slot = -1;
+    for (int i = 0; i < 16; i++) if (!g_ntdir[i].live) { slot = i; break; }
+    if (slot < 0) return 0xC000009Au; /* STATUS_INSUFFICIENT_RESOURCES */
+    MwNtDir* d = &g_ntdir[slot];
+    memset(d, 0, sizeof(*d));
+    d->live = 1;
+    d->cookie = MW_NTFD_BASE | (uint32_t)(slot + 1);
+    snprintf(d->path, sizeof(d->path), "%s", np8);
+    *handle = (void*)(uintptr_t)d->cookie;
+    *(uint64_t*)iosb = 0; /* STATUS_SUCCESS, info=0 */
+    MW_TRACE("NtOpenFile(%s) -> dir handle %p", np8, (void*)(uintptr_t)d->cookie);
+    return 0;
+}
+__attribute__((ms_abi)) uint32_t mw_NtQueryDirectoryFile(void* handle, void* event,
+        void* apc, void* apcctx, void* iosb, void* buffer, uint32_t len,
+        uint32_t class_, uint8_t single, const void* mask, uint8_t restart) {
+    (void)event; (void)apc; (void)apcctx;
+    int slot = (handle && (((uint32_t)(uintptr_t)handle & 0xFFFF0000u) == (MW_NTFD_BASE & 0xFFFF0000u)))
+               ? mw_ntdir_slot((uint32_t)(uintptr_t)handle) : -1;
+    if (slot < 0 || !iosb || !buffer) {
+        if (iosb) *(uint64_t*)iosb = 0xC0000008ull; /* STATUS_INVALID_HANDLE */
+        return 0xC0000008u;
+    }
+    MwNtDir* d = &g_ntdir[slot];
+    /* FileMask filter (UNICODE_STRING, optional) */
+    if (mask && !d->mask[0]) {
+        uint16_t mlen = *(const uint16_t*)mask;
+        const uint16_t* mbuf = *(const uint16_t* const*)((const uint8_t*)mask + 8);
+        if (mbuf && mlen)
+            for (int i = 0; i < mlen / 2 && i < 255; i++) d->mask[i] = mbuf[i];
+        d->mask[mlen / 2 < 255 ? mlen / 2 : 255] = 0;
+    }
+    if (restart && d->d) { closedir(d->d); d->d = NULL; }
+    if (!d->d) {
+        d->d = opendir(d->path);
+        if (!d->d) {
+            *(uint64_t*)iosb = 0xC0000034ull;
+            return 0xC0000034u;
+        }
+    }
+    /* classes: 1 = FILE_DIRECTORY_INFORMATION, 2 = FILE_FULL_DIR_INFORMATION,
+     * 3 = FILE_BOTH_DIR_INFORMATION (wine x64 layouts: FileName @ 64 / 68 /
+     * 118; entries 8-aligned via NextEntryOffset) */
+    uint32_t nameoff;
+    if (class_ == 1u) nameoff = 64u;
+    else if (class_ == 2u) nameoff = 68u;
+    else if (class_ == 3u) nameoff = 118u;
+    else {
+        *(uint64_t*)iosb = 0xC0000003ull; /* STATUS_INVALID_INFO_CLASS */
+        return 0xC0000003u;
+    }
+    uint32_t off = 0, count = 0;
+    uint32_t status = 0x80000006u; /* STATUS_NO_MORE_FILES */
+    struct dirent* de;
+    while ((de = readdir(d->d)) != NULL) {
+        if (d->mask[0]) {
+            char m8[256];
+            int mi = 0;
+            for (; d->mask[mi] && mi < 255; mi++)
+                m8[mi] = (d->mask[mi] < 0x80) ? (char)d->mask[mi] : '?';
+            m8[mi] = 0;
+            if (fnmatch(m8, de->d_name, 0) != 0) continue;
+        }
+        struct stat st;
+        if (fstatat(dirfd(d->d), de->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0) continue;
+        uint32_t nl = (uint32_t)strlen(de->d_name) * 2u;
+        uint32_t entsz = (nameoff + nl + 3u) & ~3u;
+        if (off + entsz > len) break;
+        uint8_t* e = (uint8_t*)buffer + off;
+        memset(e, 0, entsz);
+        *(uint32_t*)(e + 0) = entsz;                       /* NextEntryOffset */
+        *(uint64_t*)(e + 8) = (uint64_t)(st.st_mtime + 11644473600LL) * 10000000ULL;  /* Creation */
+        *(uint64_t*)(e + 16) = *(uint64_t*)(e + 8);        /* LastAccess */
+        *(uint64_t*)(e + 24) = *(uint64_t*)(e + 8);        /* LastWrite */
+        *(uint32_t*)(e + 40) = (uint32_t)st.st_size;       /* EndOfFile */
+        *(uint32_t*)(e + 48) = (uint32_t)st.st_size;       /* AllocationSize */
+        uint32_t attr = (de->d_type == DT_DIR) ? 0x10u : 0x20u; /* DIRECTORY/ARCHIVE */
+        *(uint32_t*)(e + 56) = attr;
+        *(uint32_t*)(e + 60) = nl;                         /* FileNameLength */
+        if (class_ == 3u) *(uint32_t*)(e + 64) = 0;        /* EaSize */
+        uint16_t* nm = (uint16_t*)(e + nameoff);
+        for (uint32_t i = 0; i < nl / 2; i++)
+            nm[i] = (uint16_t)(unsigned char)de->d_name[i];
+        off += entsz;
+        count++;
+        if (single) break;
+        if (off + 8u + nameoff + 520u > len) break; /* no room for another entry */
+    }
+    if (!count) {
+        *(uint64_t*)iosb = 0x80000006ull | (0ull << 32); /* STATUS_NO_MORE_FILES */
+        return 0x80000006u;
+    }
+    *(uint64_t*)iosb = (uint64_t)off << 32; /* STATUS_SUCCESS, Information=bytes */
+    MW_TRACE("NtQueryDirectoryFile(%s class=%u) -> %u entries %u bytes", d->path, class_, count, off);
+    return 0;
 }
 __attribute__((ms_abi)) uint32_t mw_NhGetInterfaceNameFromDeviceGuid(const void* guid,
         wchar_t* buf, uint32_t* len, int wide, int unk) {
@@ -48649,7 +48830,9 @@ ENTRY("GDI32.DLL", "GetCharacterPlacementW",                mw_GetCharacterPlace
     ENTRY("ntdll.dll", "NtShutdownSystem",                      mw_NtShutdownSystem),
     ENTRY("ntdll.dll", "NtPowerInformation",                    mw_NtPowerInformation),
     ENTRY("ntdll.dll", "NtInitiatePowerAction",                 mw_NtInitiatePowerAction),
-    ENTRY("ntdll.dll", "NtOpenFile",                            mw_NtOpenFile),
+    ENTRY("ntdll.dll", "NtOpenFile",                            mw_NtOpenFile), /* M149 A: real directory opens */
+    ENTRY("ntdll.dll", "NtQueryDirectoryFile",                  mw_NtQueryDirectoryFile), /* M149 A: direct NT enumeration (WinRAR) */
+    ENTRY("ntdll.dll", "RtlDosPathNameToNtPathName_U",          mw_RtlDosPathNameToNtPathName_U), /* M149 A */
     ENTRY("iphlpapi.dll", "NhGetInterfaceNameFromDeviceGuid",   mw_NhGetInterfaceNameFromDeviceGuid),
     ENTRY("advapi32.dll", "MakeSelfRelativeSD",                 mw_MakeSelfRelativeSD),
     ENTRY("advapi32.dll", "IsValidSecurityDescriptor",          mw_IsValidSecurityDescriptor),
