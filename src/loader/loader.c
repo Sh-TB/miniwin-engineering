@@ -54703,11 +54703,23 @@ int main(int argc, char* argv[]) {
         char trace_path[512];
         const char* base = strrchr(exe_path, '/');
         base = base ? base + 1 : exe_path;
-        snprintf(trace_path, sizeof(trace_path), "miniwin-results/%s/api_trace.json", base);
+        /* M144 (WS-B, notepad++ 8.9.8.1 portable): anchor the results tree
+         * ABSOLUTELY. npp calls SetCurrentDirectoryW to its own folder at
+         * startup (real Windows behavior) and MiniWin honors it with a host
+         * chdir — every later relative fopen("miniwin-results/...") then
+         * resolved against the APP folder, frame BMPs hit ENOENT and the
+         * run ended 0-frames although 19 dumps were attempted (budget-run
+         * evidence: [DUMPDBG] fopen -> 0 errno=2). Same class as the
+         * SW-1490 runner-CWD bug, now on the guest side. everything and
+         * produkey never chdir, which is why they worked. */
+        char results_root[512];
+        if (!getcwd(results_root, sizeof(results_root) - 64))
+            snprintf(results_root, sizeof(results_root), ".");
+        snprintf(trace_path, sizeof(trace_path), "%s/miniwin-results/%s/api_trace.json", results_root, base);
         /* Create directory if needed */
         mkdir("miniwin-results", 0755);
         char dir_path[512];
-        snprintf(dir_path, sizeof(dir_path), "miniwin-results/%s", base);
+        snprintf(dir_path, sizeof(dir_path), "%s/miniwin-results/%s", results_root, base);
         mkdir(dir_path, 0755);
         /* SWEEP-004: remember per-exe results dir for GDI-lite BMP output */
         snprintf(g_result_base_dir, sizeof(g_result_base_dir), "%s", dir_path);
