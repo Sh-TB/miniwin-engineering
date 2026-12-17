@@ -18680,6 +18680,16 @@ typedef struct {
 static MwChild g_child[MW_CHILD_MAX];
 static uint16_t g_maintitle[128];
 static void*    g_main_menu = 0;
+/* M147 Phase 4: sticky popup state — TrackPopupMenuEx renders the panel
+ * onto the surface at the track point and it stays visible (the engine's
+ * pump is non-blocking; real Windows blocks in a modal loop) until a
+ * WM_LBUTTONDOWN anywhere dismisses it. wine user32/menu.c
+ * TrackPopupMenu -> the popup window paints every frame. */
+static void* g_popup_menu = 0;
+static int   g_popup_x = 0, g_popup_y = 0;
+static void  mw_popup_draw(void); /* fwd: defined in the menu plane */
+static int g_band_items_n = 0; /* M147: menu-bar item rects (filled by mw_band_draw) */
+static struct { int x, w; void* sub; } g_band_rect[24];
 /* SW-1587: legacy main-window creation style plane (window #1 identity). */
 static uint32_t g_main_style, g_main_exstyle;
 /* SW-1542 (SWEEP-110): the window's own icons — captured from RegisterClass
@@ -18716,7 +18726,7 @@ static void mw_surface_dump(const char* kind);
 static const char* mw_wm_name(uint32_t m); /* defined in the pump block */
 /* SW-1520: menu band texts for the composite painter (model lives later in
  * the file; the painter only consumes top-level item texts). */
-static int mw_menu_band_items(uint16_t out[][32], uint16_t outopt[], uint32_t outid[], int maxi); /* Wagon 23: + flags/ids out */
+static int mw_menu_band_items(uint16_t out[][32], uint16_t outopt[], uint32_t outid[], uint16_t outstate[], void* outsub[], int maxi); /* Wagon 23: + flags/ids/states/subs out (M147) */
 static char mw_band_glyph(uint16_t c); /* Wagon 23: defined with the menu model */
 static void mw_band_draw(int y, int W, int H); /* Wagon 23: shared NC band renderer */
 static int mw_menu_slot(void* hmenu); /* Wagon 23b fwd: menu model registry */
@@ -22678,13 +22688,61 @@ static void mwb_text8(MWBmp* b, int x, int y, const char* s, uint32_t c, int sca
     }
 }
 static int mwb_textw(const char* s, int scale); /* fwd: defined right below */
+/* M147 Phase 4: shared band layout — menu-bar item positions (x, w) and
+ * submenu handles, computed from the menu MODEL so clicks can hit them
+ * before the first composite draws the band. Wine MENU_BarMouseMove hits
+ * the same stored item rects (MENU_WndToItem). */
+static int mw_band_layout(int W, int (*outx)[24], int (*outw)[24], void* outsub[24]) {
+    uint16_t mtxt[24][32]; uint16_t mopt[24]; uint32_t mid[24];
+    uint16_t mstate[24];
+    void* msub[24];
+    for (int q = 0; q < 24; q++) msub[q] = 0;
+    int mitems = mw_menu_band_items(mtxt, mopt, mid, mstate, msub, 24);
+    struct { int w; char s[24]; int sep; } L[24]; int nl = 0;
+    struct { int w; char s[24]; } R[24]; int nr = 0;
+    void* rsub[24];
+    for (int mi = 0; mi < mitems; mi++) {
+        char mt[24]; int k = 0;
+        int gadget = (mtxt[mi][0] == 0x0009u) || (mtxt[mi][0] == 0x25BCu);
+        for (int j = 0; j < 31 && mtxt[mi][j]; j++) {
+            uint16_t mc = mtxt[mi][j];
+            if (mc == '&') continue;
+            if (k < 23) mt[k++] = mw_band_glyph(mc);
+        }
+        mt[k] = 0;
+        if (!mt[0]) continue;
+        int tw = mwb_textw(mt, 1);
+        int right = (mopt[mi] & 0x4000u) || gadget;
+        if (right) { for (int c = 0; c < 24; c++) R[nr].s[c] = mt[c]; R[nr].w = tw; rsub[nr] = msub[mi]; nr++; }
+        else {
+            for (int c = 0; c < 24; c++) L[nl].s[c] = mt[c];
+            L[nl].w = tw; L[nl].sep = (mopt[mi] & 0x400u) ? 1 : 0;
+            nl++;
+        }
+    }
+    int mx = MW_NC_FRAME + 8, n = 0;
+    for (int i = 0; i < nl && mx < W - 120; i++) {
+        if (L[i].sep) { mx += 12; continue; }
+        if (n < 24) { (*outx)[n] = mx - 4; (*outw)[n] = L[i].w + 8; outsub[n] = msub[i]; n++; }
+        mx += L[i].w + 16;
+    }
+    (void)rsub;
+    return n;
+}
+
 static void mw_band_draw(int y, int W, int H) {
     /* Wagon 23 shared band renderer: left-flow text menus, MF_HELP entries
      * right-justified (real Windows: MF_HELP items hug the menu-bar's right
      * edge — NPP's tab '+' / drop-down / close gadgets live there). */
     uint16_t mtxt[24][32]; uint16_t mopt[24]; uint32_t mid[24];
-    int mitems = mw_menu_band_items(mtxt, mopt, mid, 24);
-    struct { int x; int w; char s[24]; } L[24]; int nl = 0;
+    uint16_t mstate[24];
+    void* msub[24];
+    for (int q = 0; q < 24; q++) msub[q] = 0;
+    int mitems = mw_menu_band_items(mtxt, mopt, mid, mstate, msub, 24);
+    { /* M147 Phase 4: record band item rects for menu-bar click -> dropdown */
+        g_band_items_n = 0;
+    }
+    struct { int x; int w; char s[24]; int gray; int sep; } L[24]; int nl = 0;
     struct { int w; char s[24]; } R[24]; int nr = 0;
     /* Wagon 23b: NPP parks three tab-bar gadgets at the menu bar's right
      * edge. In the resource their titles are TAB-prefixed shortcut hints
@@ -22704,6 +22762,10 @@ static void mw_band_draw(int y, int W, int H) {
         mt[k] = 0;
         if (!mt[0]) continue;
         int tw = mwb_textw(mt, 1);
+        /* M147 Phase 4: separator items in the bar render as a fixed gap
+         * (wine MENUDrawMenuBar: MF_SEPARATOR occupies a blank cell) */
+        if (mopt[mi] & 0x400u /* MF_SEPARATOR */) { L[nl].sep = 1; }
+        L[nl].gray = (mstate[mi] & (1u | 2u)) ? 1 : 0;
         int right = (mopt[mi] & 0x4000u /* MF_HELP */) || gadget;
         if (right) {
             /* owner-draw glyphs for the two known NPP gadget command ids;
@@ -22721,8 +22783,23 @@ static void mw_band_draw(int y, int W, int H) {
     }
     int mx = MW_NC_FRAME + 8;
     for (int i = 0; i < nl && mx < W - 120; i++) {
-        mwb_text8(&g_surf, mx, y + 4, L[i].s, 0x000000, 1); /* M145: +4 centers the 13px row in the 20px band (descenders no longer graze the underline) */
-        mx += L[i].w + 24;
+        if (L[i].sep) { mx += 12; continue; } /* M147: blank cell for separators */
+        if (g_band_items_n < 24) { /* record for the click -> dropdown contract */
+            g_band_rect[g_band_items_n].x = mx - 4;
+            g_band_rect[g_band_items_n].w = L[i].w + 8;
+            g_band_rect[g_band_items_n].sub = msub[i];
+            g_band_items_n++;
+        }
+        /* M147 Phase 4: state colors — grayed/disabled items render dim
+         * (wine MENU_DrawMenuItem: MNF_GRAYED -> menu bar text color
+         * COLOR_GRAYTEXT 0x808080; enabled -> COLOR_MENUTEXT black) */
+        uint32_t tcol = (L[i].gray) ? 0x808080u : 0x000000u;
+        mwb_text8(&g_surf, mx, y + 4, L[i].s, tcol, 1); /* M145: +4 centers the 13px row in the 20px band */
+        mx += L[i].w + 16; /* wine: 8px pad each side (MEASUREITEM cbExtra), was flat 24 */
+    }
+    { /* M147 one-shot: band rect record visibility */
+        static int bd = 0;
+        if (!bd) { bd = 1; MW_TRACE("[M147] band_draw one-shot: items=%d nl=%d nr=%d", g_band_items_n, nl, nr); }
     }
     /* right group drawn in MODEL order (+ v x, like real NPP) */
     int rgw = 12;
@@ -23523,6 +23600,8 @@ static int       g_click_every = 2;
  * WM_COMMAND control ids. MINWIN_MOUSE="x,y;x,y;..." delivers a
  * DOWN/UP pair per point, paced like the id-click channel. */
 static int       g_mouse_x[32], g_mouse_y[32];
+static int       g_rclick_x[16], g_rclick_y[16]; /* M147 Phase 4: right-click queue */
+static int       g_rclickn = 0, g_rclicki = 0, g_rclick_phase = 0;
 static int       g_mousen = 0, g_mousei = 0, g_mouse_phase = 0;
 static int       g_mouse_every = 2;
 static int       g_frame_no = 0;
@@ -24154,9 +24233,25 @@ static int mw_gui_events_enabled(void) {
         }
         const char* me = getenv("MINWIN_MOUSE_EVERY");
         if (me) { int v = atoi(me); if (v > 0) g_mouse_every = v; }
+        /* M147 Phase 4: right-click queue — context menus are the main
+         * TrackPopupMenu callers (explorer-style lists). After the left
+         * click sequence drains, each queued point delivers one
+         * WM_RBUTTONDOWN/UP pair (0x204/0x205) so guests open their popup. */
+        const char* rc = getenv("MINWIN_RCLICK");
+        if (rc && g_events_mode) {
+            char tmp[512]; strncpy(tmp, rc, sizeof(tmp) - 1); tmp[sizeof(tmp) - 1] = 0;
+            for (char* t = strtok(tmp, ";"); t && g_rclickn < 16; t = strtok(NULL, ";")) {
+                char* comma = strchr(t, ',');
+                if (!comma) continue;
+                *comma = 0;
+                g_rclick_x[g_rclickn] = atoi(t);
+                g_rclick_y[g_rclickn] = atoi(comma + 1);
+                g_rclickn++;
+            }
+        }
         if (g_events_mode)
-            MW_TRACE("[GUI] event pump v3 ARMED (budget=%d keys=%d every=%d clicks=%d)",
-                     g_budget, g_keyn, g_key_every, g_clickn);
+            MW_TRACE("[GUI] event pump v3 ARMED (budget=%d keys=%d every=%d clicks=%d rclicks=%d)",
+                     g_budget, g_keyn, g_key_every, g_clickn, g_rclickn);
     }
     return g_events_mode;
 }
@@ -24269,6 +24364,56 @@ static int mw_gui_next_event(void* msg, void* hwnd, int consume, const char* api
         /* SW-1318: the left mouse button is VK_LBUTTON in the canonical key
          * table — apps polling GetAsyncKeyState(VK_LBUTTON) see the click */
         if (was_down) mw_key_set_down(0x01u); else mw_key_set_up(0x01u);
+        if (was_down && g_popup_menu && consume) { /* M147: any consumed click dismisses */
+            g_popup_menu = 0;
+            MW_TRACE("[M147] popup dismissed by click at %d,%d", x, y);
+        }
+        if (was_down && !g_popup_menu && consume && y < mw_menu_band() + 8) {
+            /* M147 Phase 4: menu-bar click -> DROPDOWN popup (wine
+             * MENU_BarMouseMove/TrackPopup: clicking a menu-bar title opens
+             * its dropdown at the item's x, below the band). */
+            int band = mw_menu_band();
+            {
+                /* M147: compute rects from the MODEL (draw-time recording
+                 * loses the race — clicks can arrive before the first
+                 * composite; wine MENU_WndToItem reads the model too) */
+                int bx[24], bw[24]; void* bsub[24];
+                int bn = mw_band_layout(g_surf.w, &bx, &bw, bsub);
+                MW_TRACE("[M147] band-click scan y=%d band=%d items=%d", y, band, bn);
+                if (y <= band + 4) {
+                    for (int bi = 0; bi < bn; bi++) {
+                    if (x >= bx[bi] && x < bx[bi] + bw[bi] && bsub[bi]) {
+                        g_popup_menu = bsub[bi];
+                        g_popup_x = bx[bi];
+                        g_popup_y = band + 2;
+                        MW_TRACE("[M147] menu-bar item %d clicked -> dropdown %p @%d,%d",
+                                 bi, g_popup_menu, g_popup_x, g_popup_y);
+                        /* M147: WM_INITMENUPOPUP — wine user32/menu.c
+                         * MENU_ShowPopup sends it before the popup shows;
+                         * apps LAZY-POPULATE submenus in this handler
+                         * (Everything 1.4 adds its File submenu items only
+                         * when the menu opens — trace: 0 AppendMenuW into
+                         * the 0x50002.. subs, all arrive after INITMENUPOPUP
+                         * in real Windows). wParam = the submenu HMENU,
+                         * lParam = MAKELONG(pos, 0). */
+                        {
+                            MW_WNDPROC dp = mw_window_proc(g_main_hwnd);
+                            if (dp) {
+                                long long ipr = mw_call_cb4((void*)(uintptr_t)dp,
+                                        (uintptr_t)g_main_hwnd, 0x117u /* WM_INITMENUPOPUP */,
+                                        (uintptr_t)g_popup_menu,
+                                        (long long)(uint32_t)((bi & 0xFFFFu)));
+                                MW_TRACE("[M147] WM_INITMENUPOPUP %p pos=%d -> %lld",
+                                         g_popup_menu, bi, ipr);
+                            }
+                        }
+                        mw_gui_request_paint(); /* M147: composite so the popup lands in the frame */
+                        break;
+                    }
+                    }
+                }
+            }
+        }
         if (consume) {
             g_delivered++;
             if (was_down) g_mouse_phase = 1;
@@ -24277,6 +24422,24 @@ static int mw_gui_next_event(void* msg, void* hwnd, int consume, const char* api
         mw_gui_fill_msg(msg, h, m, wp, lp);
         if (consume)
             MW_TRACE("[GUI-EVENT] #%d %s -> WM_LBUTTON%s %d,%d",
+                     g_delivered, api, was_down ? "DOWN" : "UP", x, y);
+    } else if (g_rclicki < g_rclickn) {
+        /* M147 Phase 4: right-click delivery — WM_RBUTTONDOWN(0x204)/
+         * WM_RBUTTONUP(0x205) with MK_RBUTTON(2); context menus attach
+         * here (TrackPopupMenu callers). */
+        int x = g_rclick_x[g_rclicki], y = g_rclick_y[g_rclicki];
+        int was_down = (g_rclick_phase == 0);
+        uint32_t m = was_down ? 0x0204u : 0x0205u;
+        uintptr_t wp = was_down ? 2u /* MK_RBUTTON */ : 0u;
+        long long lp = (long long)(((y & 0xFFFFu) << 16) | (x & 0xFFFFu));
+        if (consume) {
+            g_delivered++;
+            if (was_down) g_rclick_phase = 1;
+            else { g_rclicki++; g_rclick_phase = 0; }
+        }
+        mw_gui_fill_msg(msg, h, m, wp, lp);
+        if (consume)
+            MW_TRACE("[GUI-EVENT] #%d %s -> WM_RBUTTON%s %d,%d",
                      g_delivered, api, was_down ? "DOWN" : "UP", x, y);
         return 1;
     }
@@ -24846,6 +25009,7 @@ __attribute__((ms_abi)) void* mw_BeginPaint(void* hwnd, void* ps) {
 }
 /* 24-bit bottom-up BMP writer for the window surface */
 static void mw_surface_dump(const char* kind) {
+    if (g_popup_menu) mw_popup_draw(); /* M147: sticky popup is the topmost layer — draw at frame-dump time so the guest's client fill (which runs after the engine composite) cannot erase it */
     if (!g_surf.px) return;
     /* SWEEP-011: MINWIN_SCREENSHOT=0 skips per-frame BMP disk writes
      * (breakout: 381 frames per run); frame NUMBERING is preserved so
@@ -28510,7 +28674,7 @@ static int mw_menu_band(void) {
  * ('＋' U+FF0B, '▼' U+25BC, '✕' U+2715) at the RIGHT end of the menu bar
  * via MF_HELP right-justification; a left-flowing band rendered them
  * inline as '?' and dropped the 17th item to the old 16-cap. */
-static int mw_menu_band_items(uint16_t out[][32], uint16_t outopt[], uint32_t outid[], int maxi) {
+static int mw_menu_band_items(uint16_t out[][32], uint16_t outopt[], uint32_t outid[], uint16_t outstate[], void* outsub[], int maxi) {
     int slot = mw_menu_slot(g_main_menu);
     if (slot < 0 || !out) return 0;
     int n = (int)g_menus[slot].count;
@@ -28519,9 +28683,87 @@ static int mw_menu_band_items(uint16_t out[][32], uint16_t outopt[], uint32_t ou
         for (int k = 0; k < 32; k++) out[i][k] = g_menus[slot].item[i].txt[k];
         if (outopt) outopt[i] = g_menus[slot].item[i].opt;
         if (outid) outid[i] = g_menus[slot].item[i].id;
+        if (outstate) outstate[i] = g_menus[slot].item[i].state; /* M147 Phase 4 */
+        if (outsub) outsub[i] = g_menus[slot].item[i].sub;        /* M147 Phase 4 */
     }
     return n;
 }
+/* M147 Phase 4: Win95/98 popup menu rendering — wine user32/menu.c
+ * MENU_InitPopup / MENU_DrawPopupMenu: gray face, 1px dark border with a
+ * white inner highlight, 18px item rows, a check gutter, separators as
+ * 1px dark lines, MF_POPUP items with a right arrow, grayed items in
+ * COLOR_GRAYTEXT. Panel stays on the surface (sticky) until a click. */
+static void mw_popup_draw(void) {
+    int slot = mw_menu_slot(g_popup_menu);
+    if (slot < 0) return;
+    int n = (int)g_menus[slot].count;
+    if (n < 1) return;
+    if (n > 24) n = 24;
+    char txt[24][26];
+    int gray[24], sep[24], pop[24], chk[24];
+    int wmax = 40;
+    int h = 6;
+    for (int i = 0; i < n; i++) {
+        uint32_t st = g_menus[slot].item[i].state;
+        uint32_t op = g_menus[slot].item[i].opt;
+        sep[i] = (op & 0x400u) ? 1 : 0;            /* MF_SEPARATOR */
+        pop[i] = (op & 0x10u) ? 1 : 0;             /* MF_POPUP */
+        chk[i] = (st & 8u) ? 1 : 0;                /* MF_CHECKED */
+        gray[i] = (st & (1u | 2u)) ? 1 : 0;        /* GRAYED|DISABLED */
+        int k = 0;
+        for (int j = 0; j < 31 && g_menus[slot].item[i].txt[j]; j++) {
+            uint16_t c = g_menus[slot].item[i].txt[j];
+            if (c == '&') continue;
+            if (k < 24) txt[i][k++] = mw_band_glyph(c);
+        }
+        txt[i][k] = 0;
+        if (sep[i]) { h += 7; continue; }
+        int tw = mwb_textw(txt[i], 1);
+        if (tw > wmax) wmax = tw;
+        h += 18;
+    }
+    int w = wmax + 24 + 14 + 8;
+    int x = g_popup_x, y = g_popup_y;
+    if (x + w > g_surf.w) x = g_surf.w - w - 2;
+    if (y + h > g_surf.h) y = g_surf.h - h - 2;
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+    if (w > g_surf.w) w = g_surf.w;
+    if (h > g_surf.h) h = g_surf.h;
+    mwb_fill(&g_surf, x, y, w, h, 0xC0C0C0);
+    mwb_fill(&g_surf, x, y, w, 1, 0x000000);            /* outer dark */
+    mwb_fill(&g_surf, x, y + h - 1, w, 1, 0x000000);
+    mwb_fill(&g_surf, x, y, 1, h, 0x000000);
+    mwb_fill(&g_surf, x + w - 1, y, 1, h, 0x000000);
+    mwb_fill(&g_surf, x + 1, y + 1, w - 2, 1, 0xFFFFFF); /* inner white */
+    mwb_fill(&g_surf, x + 1, y + h - 2, w - 2, 1, 0x808080);
+    mwb_fill(&g_surf, x + 1, y + 1, 1, h - 2, 0xFFFFFF);
+    mwb_fill(&g_surf, x + w - 2, y + 1, 1, h - 2, 0x808080);
+    int iy = y + 4;
+    for (int i = 0; i < n; i++) {
+        if (sep[i]) {
+            mwb_fill(&g_surf, x + 3, iy + 3, w - 6, 1, 0x808080);
+            mwb_fill(&g_surf, x + 3, iy + 4, w - 6, 1, 0xFFFFFF);
+            iy += 7;
+            continue;
+        }
+        if (chk[i]) { /* simple check glyph in the gutter */
+            for (int d = 0; d < 4; d++)
+                mwb_fill(&g_surf, x + 6 + d, iy + 8 + d, 2, 2, 0x000000);
+            for (int d = 0; d < 5; d++)
+                mwb_fill(&g_surf, x + 9 + d, iy + 11 - d, 2, 2, 0x000000);
+        }
+        uint32_t tcol = gray[i] ? 0x808080u : 0x000000u;
+        mwb_text8(&g_surf, x + 24, iy + 3, txt[i], tcol, 1);
+        if (pop[i]) { /* right arrow triangle */
+            for (int r2 = 0; r2 < 5; r2++)
+                mwb_fill(&g_surf, x + w - 14, iy + 5 + r2, 2 + (r2 < 3 ? r2 : 4 - r2), 1, tcol);
+        }
+        iy += 18;
+    }
+    MW_TRACE("[M147] popup rendered %dx%d @%d,%d (%d items)", w, h, x, y, n);
+}
+
 /* Wagon 23: band glyph mapping — the 8x8 font is ASCII-only; the NPP tab
  * gadgets get their honest ASCII shapes instead of a row of '?' */
 static char mw_band_glyph(uint16_t c) {
@@ -33867,6 +34109,21 @@ __attribute__((ms_abi)) int mw_SetMenuItemInfoW(void* menu, uint32_t item, int b
     uint32_t mask = m[1];
     if (mask & 0x1u) g_menus[s].item[idx].state = (uint16_t)m[3];
     if (mask & 0x2u) g_menus[s].item[idx].id = m[4];
+    if (mask & 0x4u) { /* MIIM_SUBMENU — MENUITEMINFO.hSubMenu @ +24 (x64) */
+        void* sub = *(void**)((const uint8_t*)mii + 24);
+        g_menus[s].item[idx].sub = sub;
+        g_menus[s].item[idx].opt |= 0x10u; /* MF_POPUP */
+    }
+    if (mask & 0x40u) { /* MIIM_STRING — dwTypeData @ +56, cch @ +64 (x64) */
+        const uint16_t* str = *(const uint16_t* const*)((const uint8_t*)mii + 56);
+        uint32_t cch = *(const uint32_t*)((const uint8_t*)mii + 64);
+        if (str) {
+            uint32_t n = (cch && cch < 31) ? cch : 31;
+            uint32_t k = 0;
+            for (; k < n && str[k]; k++) g_menus[s].item[idx].txt[k] = str[k];
+            g_menus[s].item[idx].txt[k] = 0;
+        }
+    }
     MW_TRACE("SetMenuItemInfoW(item=%u mask=0x%x) -> TRUE", item, mask);
     return 1;
 }
