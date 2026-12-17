@@ -1,0 +1,58 @@
+{
+ "winrar": {
+  "miniwin_sha256_16": "f46ea48cef2fdb75",
+  "frames": 3,
+  "wine_sha256_16": null,
+  "pair_sha256_16": "438642a6ce27901c",
+  "wine_ref": "PENDING"
+ },
+ "putty": {
+  "miniwin_sha256_16": "f953a2f3ec131b3a",
+  "frames": 3,
+  "wine_sha256_16": "d91dcd85fa1a87bf",
+  "pair_sha256_16": "9b9cb4fd7fea8ce3",
+  "wine_ref": "evidence/pilot100/011-putty/wine.png"
+ },
+ "rammap": {
+  "miniwin_sha256_16": "ae4701b5e4a948d0",
+  "frames": 15,
+  "wine_sha256_16": "6fa942ea73483b07",
+  "pair_sha256_16": "dacd79700153c51e",
+  "wine_ref": "evidence/pilot100/024-rammap/wine.png"
+ },
+ "procexp": {
+  "miniwin_sha256_16": "459fbe88fdee5fed",
+  "frames": 3,
+  "wine_sha256_16": "36ce6d3576736e94",
+  "pair_sha256_16": "acce07d65e7a8160",
+  "wine_ref": "evidence/pilot100/025-procexp/wine.png"
+ },
+ "autoruns": {
+  "miniwin_sha256_16": "e2bab0d6041b4ad4",
+  "frames": 3,
+  "wine_sha256_16": "07df1ebee59e29dd",
+  "pair_sha256_16": "0c114e86641eee4a",
+  "wine_ref": "evidence/pilot100/026-autoruns/wine.png"
+ },
+ "everything": {
+  "miniwin_sha256_16": "fd9c0787d7fb3d7b",
+  "frames": 16,
+  "wine_sha256_16": "ec9ca99af402e3eb",
+  "pair_sha256_16": "3d92b722feab96ef",
+  "wine_ref": "evidence/m144/everything/wine_ref.png"
+ },
+ "npp": {
+  "miniwin_sha256_16": "5c4a0f94f1d4d094",
+  "frames": 21,
+  "wine_sha256_16": "25fa1f237c12cb41",
+  "pair_sha256_16": "9ddca81d0fe2b00c",
+  "wine_ref": "evidence/pilot100/016-notepadplusplus/wine.png"
+ },
+ "produkey": {
+  "miniwin_sha256_16": "1d67e9e2a9369363",
+  "frames": 3,
+  "wine_sha256_16": "2823e03a474cdf9f",
+  "pair_sha256_16": "656e49a3682f2bc4",
+  "wine_ref": "evidence/m144/diff/produkey-fresh/wine.png"
+ }
+}
