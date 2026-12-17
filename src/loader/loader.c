@@ -18655,6 +18655,16 @@ typedef struct {
     uint16_t sb_text[4][80];
     int      cb_items;
     uint16_t cb_item[8][48];
+    /* M146 (P3-A, Everything 1.4.1.1028): SysHeader32 column model — the
+     * app inserts its column titles through the SUBCLASSED header control
+     * (HDM_INSERTITEMW, wp=index, lp=&HDITEMW in guest memory) and paints
+     * nothing itself; without capture the main list renders with no
+     * headers. Captured on the SendMessage intercept below (hdr_*), drawn
+     * by the SysHeader32 branch of mw_engine_paint_children. Wine
+     * reference dlls/comctl32/header.c HDM_INSERTITEMW. */
+    int      hdr_cols;
+    int32_t  hdr_w[16];
+    uint16_t hdr_txt[16][40];
 } MwChild;
 static MwChild g_child[MW_CHILD_MAX];
 static uint16_t g_maintitle[128];
@@ -20493,6 +20503,48 @@ __attribute__((ms_abi)) long long mw_SendMessageW(void* h, uint32_t msg, uintptr
             return r;
         }
     }
+    /* M146 (P3-A, Everything): SysHeader32 column capture. The app inserts
+     * its column titles through the SUBCLASSED header (HDM_INSERTITEMW
+     * wp=index, lp=&HDITEMW in guest memory) and renders nothing itself —
+     * v1 routed the message to the subclass proc and the payload was lost,
+     * so the list rendered with no headers. Wine
+     * dlls/comctl32/header.c HEADER_InsertItemT stores the item and the
+     * control paints it. Capture the text/width into the hdr_* model and
+     * still deliver to the subclass proc (the app keeps its state). */
+    if (s >= 0 && msg == 0x120Au /* HDM_INSERTITEMW */ &&
+        !strncmp(g_child[s].cls, "SysHeader32", 11)) {
+        uint8_t hd[64]; uint16_t txt[40];
+        memset(txt, 0, sizeof(txt));
+        if (lp && mw_probe_copy((const void*)(uintptr_t)lp, 56, hd)) {
+            uint32_t mask = *(uint32_t*)(hd + 0);
+            int32_t cxy = *(int32_t*)(hd + 4);
+            const void* gp = *(void* const*)(hd + 8);
+            int idx = (wp == (uintptr_t)-1) ? g_child[s].hdr_cols : (int)wp;
+            int copied = (gp && (mask & 0x2u) && mw_probe_copy(gp, 80, txt)) ? 1 : 0;
+            if (idx >= 0 && idx < 16) {
+                /* M146 differential evidence: Everything sends 4x
+                 * HDM_INSERTITEMW(wp=0) in forward display order (Name,
+                 * Path, Size, Date Modified — see the [HDM] trace) and the
+                 * wine 9.0 reference renders exactly that order, so the
+                 * observed contract is APPEND IN CALL ORDER (the app
+                 * finalizes positions via the later HDM_SETITEMW). A
+                 * literal wine-HEADER_InsertItemT prepend would render the
+                 * reference columns reversed — the call site wins. */
+                int idx_eff = (idx < g_child[s].hdr_cols) ? g_child[s].hdr_cols : idx;
+                if (idx_eff >= g_child[s].hdr_cols) g_child[s].hdr_cols = idx_eff + 1;
+                g_child[s].hdr_w[idx_eff] = cxy;
+                for (int k = 0; k < 40; k++) g_child[s].hdr_txt[idx_eff][k] = copied ? txt[k] : 0;
+            }
+            char dbg[44]; int dn = 0;
+            for (; dn < 40 && txt[dn]; dn++) {
+                uint16_t ch = txt[dn];
+                dbg[dn] = (ch >= 0x20 && ch < 0x7F) ? (char)ch : '?';
+            }
+            dbg[dn] = 0;
+            MW_TRACE("[HDM] INSERTITEMW hdr=%p idx=%d cxy=%d mask=%#x text='%s' -> cols=%d",
+                     h, idx, cxy, mask, dbg, g_child[s].hdr_cols);
+        }
+    }
     /* SW-1266: per-window subclass routing. A child whose GWLP_WNDPROC was
      * guest-subclassed receives its messages through that proc (real
      * SetWindowLongPtrW semantics); the engine default proc is invisible
@@ -20502,8 +20554,8 @@ __attribute__((ms_abi)) long long mw_SendMessageW(void* h, uint32_t msg, uintptr
         if (wl >= 0 && g_wndlong[wl].value &&
             g_wndlong[wl].value != (uintptr_t)&mw_engine_defproc) {
             long long r = mw_call_cb4((void*)(uintptr_t)g_wndlong[wl].value, (uintptr_t)h, msg, wp, lp);
-            MW_TRACE("SendMessageW(hwnd=%p %s) -> subclass proc -> %lld",
-                     h, mw_wm_name(msg), r);
+            MW_TRACE("SendMessageW(hwnd=%p %s msg=0x%x wp=0x%llx) -> subclass proc -> %lld",
+                     h, mw_wm_name(msg), msg, (unsigned long long)wp, r);
             return r;
         }
     }
@@ -21586,6 +21638,7 @@ static void mw_child_set_style(void* h, uint32_t style, uint32_t exstyle) {
  * whole board (wiping the green felt + the dealt cards). */
 static int mw_menu_band(void); /* SW-1520 fwd: menu NC band height (def after menu model) */
 static void* g_main_hwnd;      /* SW-1520 fwd: menu'd main window (def in GUI block) */
+static int g_chldr_size_sync = 0; /* M146: child WM_SIZE re-entrancy guard */
 static void mw_child_set_rect(void* h, int x, int y, int w, int hgt) {
     int s = mw_child_slot(h);
     if (s < 0 || !g_child[s].live) return;
@@ -21601,8 +21654,39 @@ static void mw_child_set_rect(void* h, int x, int y, int w, int hgt) {
     if (hgt < 1) hgt = 1;
     if (x > 4095) x = 4095; if (y > 4095) y = 4095;
     if (w > 4095) w = 4095; if (hgt > 4095) hgt = 4095;
+    int oldw = g_child[s].rw, oldh = g_child[s].rh;
     g_child[s].rx = (int16_t)x; g_child[s].ry = (int16_t)y;
     g_child[s].rw = (int16_t)w; g_child[s].rh = (int16_t)hgt;
+    /* M146 (P3-A, Everything): child WM_SIZE on resize — real user32
+     * SetWindowPos sends WM_SIZE to the RESIZED WINDOW (wine
+     * dlls/user32/winpos.c WINPOS_SetPosSize -> wp size change ->
+     * SWP_NOSIZE guard). v1 delivered WM_SIZE only to the main window:
+     * Everything's top statusbar band (0x30001) hosts the search EDIT as
+     * its own child and positions that edit from its WM_SIZE handler —
+     * without the delivery the EDIT stayed at its creation rect (1x1,
+     * registry evidence [M146] child[1] rect=1x1@0,0). Deliver through the
+     * child's own proc channel (subclass GWLP_WNDPROC, else the captured
+     * class proc); engine-defproc children have no guest handler and are
+     * skipped. Re-entrancy guarded (a guest handler that resizes itself). */
+    if (!g_chldr_size_sync && (oldw != w || oldh != hgt) && w > 0 && hgt > 0) {
+        int wl = mw_wndlong_slot(h, -4, 0);
+        uintptr_t pv = (wl >= 0) ? g_wndlong[wl].value : 0;
+        MW_WNDPROC dp = NULL;
+        if (pv && pv != (uintptr_t)&mw_engine_defproc)
+            dp = (MW_WNDPROC)pv;
+        else if (g_child[s].class_proc)
+            dp = (MW_WNDPROC)(uintptr_t)g_child[s].class_proc;
+        if (dp) {
+            g_chldr_size_sync = 1;
+            long long sr = mw_call_cb4((void*)(uintptr_t)dp, (uintptr_t)h,
+                                       0x0005u /* WM_SIZE */, 0 /* SIZE_RESTORED */,
+                                       (long long)(uint32_t)((w & 0xFFFFu) |
+                                        ((hgt & 0xFFFFu) << 16)));
+            g_chldr_size_sync = 0;
+            MW_TRACE("[M146] child WM_SIZE %dx%d -> %p proc=%p -> %lld",
+                     w, hgt, h, (void*)(uintptr_t)dp, sr);
+        }
+    }
 }
 /* SW-1203: WH_CBT event delivery (defined after the hook machinery) */
 int mw_hook_fire_create(uint32_t exstyle, uint32_t style, const void* winname,
@@ -22622,6 +22706,7 @@ static void mw_ctl_text(int x, int y, int maxw, int slot, uint32_t col) {
         }
     } else mwb_text8(&g_surf, x, y, full, col, 1);
 }
+static int g_pch_recurse = 0; /* M146: set while recursing into child-owned children */
 static void mw_engine_paint_children(void* hwnd) {
     if (!hwnd || !g_surf.px) return;
     /* SW-1275 (SWEEP-055): the dialog-face fill wiped the WHOLE surface on
@@ -22678,10 +22763,12 @@ static void mw_engine_paint_children(void* hwnd) {
             if (fw < 1 || fh < 1) return; /* clipped away entirely */
         }
     }
-    if (fh >= g_surf.h && fy == 0) {
-        mwb_fill(&g_surf, 0, 0, g_surf.w, g_surf.h, 0xC0C0C0); /* dialog face */
-    } else {
-        mwb_fill(&g_surf, fx, fy, fw, fh, 0xC0C0C0); /* dialog face, clipped */
+    if (!g_pch_recurse) {
+        if (fh >= g_surf.h && fy == 0) {
+            mwb_fill(&g_surf, 0, 0, g_surf.w, g_surf.h, 0xC0C0C0); /* dialog face */
+        } else {
+            mwb_fill(&g_surf, fx, fy, fw, fh, 0xC0C0C0); /* dialog face, clipped */
+        }
     }
     /* SW-1520: the app menu band — top-level item texts from the RT_MENU
      * model (File Commands Favorites Options View Help for WinRAR).
@@ -22696,6 +22783,13 @@ static void mw_engine_paint_children(void* hwnd) {
         if (g_child[i].rw <= 0 || g_child[i].rh <= 0) continue;
         int x = g_child[i].rx, y = g_child[i].ry;
         int w = g_child[i].rw, h = g_child[i].rh;
+        /* M146: nested-child coordinate translation. A recursed child-root
+         * (hwnd itself a control) paints its OWN children whose stored rects
+         * are relative to THAT child (SysHeader32 at 0,0 inside the
+         * listview at 0,53). fx/fy hold the root's absolute origin from the
+         * walk above — translate before the fx/fy clip, else the clip
+         * computes a negative height (30 - 53) and skips the header. */
+        if (g_pch_recurse) { x += fx; y += fy; }
         /* SW-1584: CLIP, don't skip. A guest may size a child wider/taller
          * than the surface (WinRAR's toolbar: 1160px wide from the sum of
          * real TB_GETITEMRECT widths on a 1024px window). Skipping the
@@ -22832,6 +22926,32 @@ static void mw_engine_paint_children(void* hwnd) {
                         cx += cw;
                         if (cx >= x + w - 8) break;
                     }
+                }
+            }
+        } else if (!strcmp(g_child[i].cls, "SysHeader32")) {
+            /* M146 (P3-A): header control render — Wine comctl32 header.c
+             * paints a flat button-band: cell face, right separators, the
+             * captured HDITEMW texts (mw_SendMessageW HDM_INSERTITEMW
+             * intercept). Renders via mw_ft_text_at like the listview
+             * header band so both paths agree. */
+            mwb_fill(&g_surf, x, y, w, h, 0xE0E0E0);
+            mwb_fill(&g_surf, x, y + h - 2, w, 2, 0x808080);
+            {
+                int cx = x + 4;
+                for (int c = 0; c < g_child[i].hdr_cols && c < 16; c++) {
+                    char hdr[44]; int hn = 0;
+                    for (; hn < 40 && g_child[i].hdr_txt[c][hn]; hn++) {
+                        uint16_t ch = g_child[i].hdr_txt[c][hn];
+                        hdr[hn] = (ch >= 0x20 && ch < 0x7F) ? (char)ch : '?';
+                    }
+                    hdr[hn] = 0;
+                    int cw = (g_child[i].hdr_w[c] > 0) ? g_child[i].hdr_w[c] : 90;
+                    if (c) mwb_fill(&g_surf, cx, y, 1, h - 2, 0xB0B0B0);
+                    if (mw_ft_ready()) mw_ft_text_at(&g_surf, cx + 3, y + 4, hdr,
+                                                     0x000000, 0, 12);
+                    else mwb_text8(&g_surf, cx + 3, y + 5, hdr, 0x000000, 1);
+                    cx += cw;
+                    if (cx >= x + w - 8) break;
                 }
             }
         } else if (!strcmp(g_child[i].cls, "TOOLBAR") && g_child[i].tb_nbtn > 0) {
@@ -22990,10 +23110,41 @@ static void mw_engine_paint_children(void* hwnd) {
             mwb_3d(&g_surf, x, y, w, h, 1);
         }
         painted++;
+        /* M146 (P3-A): composite recursion — a child that OWNS children
+         * (Everything: SysHeader32 under SysListView32 0x30004->0x30003,
+         * EDIT inside the STATUSBAR band 0x30002->0x30001) painted in a
+         * SEPARATE earlier dispatch, and the parent's later composite fill
+         * (the listview white face) erased it. Real Windows z-orders child
+         * windows above their parent's client pixels (wine
+         * dlls/user32/painting.c PAINT_WindowUpdate recurses the child
+         * update region). Paint nested children within the same pass. */
+        {
+            int nested = 0;
+            for (int q = 0; q < MW_CHILD_MAX; q++)
+                if (g_child[q].live && g_child[q].parent == g_child[i].hwnd) nested++;
+            if (nested) {
+                g_pch_recurse = 1;
+                mw_engine_paint_children(g_child[i].hwnd);
+                g_pch_recurse = 0;
+            }
+        }
+
     }
     if (painted || band) {
         MW_TRACE("[GUI] composite paint: %d standard controls + menu=%d (SW-1266/1520)",
                  painted, band);
+        { /* M146: one-shot child registry dump for differential diagnosis */
+            static int dumped = 0;
+            if (!dumped) {
+                dumped = 1;
+                for (int q = 0; q < MW_CHILD_MAX; q++)
+                    if (g_child[q].live)
+                        MW_TRACE("[M146] child[%d] cls=%s hwnd=%p parent=%p rect=%dx%d@%d,%d",
+                                 q, g_child[q].cls, g_child[q].hwnd,
+                                 g_child[q].parent, g_child[q].rw, g_child[q].rh,
+                                 g_child[q].rx, g_child[q].ry);
+            }
+        }
         MW_TRACE("[GUI][M144] paint hwnd=%p nchild=%d band=%d (live=%d)",
                  hwnd, nchild, band,
                  ({ int _n=0; for (int i=0;i<MW_CHILD_MAX;i++) if (g_child[i].live) _n++; _n; }));

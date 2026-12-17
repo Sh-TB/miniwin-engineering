@@ -1,0 +1,30 @@
+{
+ "everything": {
+  "wine_sha256_16": "ec9ca99af402e3eb",
+  "miniwin_last_sha256_16": "2ba5f14f5b9d214c",
+  "composite": "evidence/m146/reaudit/everything_m146_pair.png",
+  "composite_sha256_16": "ecf71a768951128f",
+  "miniwin_frames": 8
+ },
+ "produkey": {
+  "wine_sha256_16": "2823e03a474cdf9f",
+  "miniwin_last_sha256_16": "4c267495e9556353",
+  "composite": "evidence/m146/reaudit/produkey_m146_pair.png",
+  "composite_sha256_16": "502af6ae241817e9",
+  "miniwin_frames": 3
+ },
+ "tcpview": {
+  "wine_sha256_16": "bbc91b39409e06cc",
+  "miniwin_last_sha256_16": "e4b5ec133b61f13b",
+  "composite": "evidence/m146/reaudit/tcpview_m146_pair.png",
+  "composite_sha256_16": "4257ff8195d9365c",
+  "miniwin_frames": 2
+ },
+ "npp": {
+  "wine_sha256_16": "25fa1f237c12cb41",
+  "miniwin_last_sha256_16": "c764cf73866c89c1",
+  "composite": "evidence/m146/reaudit/npp_m146_pair.png",
+  "composite_sha256_16": "ac8cad0d38a40df1",
+  "miniwin_frames": 19
+ }
+}
