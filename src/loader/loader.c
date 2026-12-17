@@ -22574,7 +22574,7 @@ static void mw_band_draw(int y, int W, int H) {
     }
     int mx = MW_NC_FRAME + 8;
     for (int i = 0; i < nl && mx < W - 120; i++) {
-        mwb_text8(&g_surf, mx, y + 6, L[i].s, 0x000000, 1);
+        mwb_text8(&g_surf, mx, y + 4, L[i].s, 0x000000, 1); /* M145: +4 centers the 13px row in the 20px band (descenders no longer graze the underline) */
         mx += L[i].w + 24;
     }
     /* right group drawn in MODEL order (+ v x, like real NPP) */
@@ -25418,7 +25418,14 @@ static int mw_ft_text_utf8(MWBmp* S, int x, int y, const char* s, uint32_t col) 
     FT_Face base = mw_ft_active_face();
     if (!base) return 0;
     int asc = (int)(base->size->metrics.ascender >> 6);
-    int pen_y = y - asc; /* y is the baseline (TA_BASELINE) or top + ascent */
+    /* M145 (WS-A2): callers pass the text-row TOP (caption y=(CAP-8*tsc)/2,
+     * band y+6, buttons y+(h-glyph_h)/2) — the baseline sits at y+asc, and
+     * each glyph blends at baseline - bitmap_top. The old code did
+     * pen_y = y - asc and blended at pen_y + bitmap_top: the double sign
+     * error scattered glyphs vertically by their own bitmap_top (mixed
+     * "Every-thi-ng" baselines, menu "Fi e"/"Searc h" splits) and the
+     * interim -bitmap_top-only fix pushed whole strings above the canvas. */
+    int baseline = y + asc;
     int pen_x = x;
     for (const char* p = s; *p; ) {
         uint32_t cp;
@@ -25428,8 +25435,11 @@ static int mw_ft_text_utf8(MWBmp* S, int x, int y, const char* s, uint32_t col) 
         if (f && !FT_Load_Char(f, cp, FT_LOAD_RENDER)) {
             FT_GlyphSlot g = f->glyph;
             if (g->bitmap.buffer)
+                /* Wine reference: win32u/text.c composites the glyph bitmap
+                 * at baseline - bitmap_top (bitmap_top = distance above
+                 * baseline; mw_ft_text_at models the same contract). */
                 mwb_ft_blend(S, pen_x + (int)(g->bitmap_left),
-                             pen_y + (int)(g->bitmap_top), &g->bitmap, col);
+                             baseline - (int)(g->bitmap_top), &g->bitmap, col);
             pen_x += (int)(g->advance.x >> 6);
         } else pen_x += g_ft_cur_h / 2;
         p += n;
