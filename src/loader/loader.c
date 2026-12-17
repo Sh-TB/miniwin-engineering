@@ -18856,6 +18856,13 @@ typedef struct {
      * LISTVIEW_Init defaults: clrText = CLR_DEFAULT, clrTextBk = CLR_NONE,
      * clrBk = CLR_NONE (the guest reads these back before populating). */
     uint32_t clr_bk, clr_text, clr_textbk, exstyle;
+    /* M148: virtual (LVS_OWNERDATA) list support — Everything 1.4,
+     * Process Explorer and RAMMap fill their result lists as virtual
+     * lists: LVM_SETITEMCOUNT announces the row count, the control
+     * pulls each cell via LVN_GETDISPINFO notifications on paint. v1
+     * had neither, so those lists painted empty forever. */
+    uint32_t vcount;   /* rows announced by LVM_SETITEMCOUNT */
+    uint8_t  ownerdata;
 } MwLvState;
 static MwLvState* g_lvstate[MW_CHILD_MAX];
 static uint32_t   g_tree_items[MW_CHILD_MAX];
@@ -19463,6 +19470,46 @@ static int g_win_h;            /* fwd */
 static int mw_menu_band(void); /* fwd: SW-1520 band model */
 static int mw_commonctl_msg(int s, uint32_t msg, uintptr_t wp, long long lp, long long* out) {
     MwChild* c = &g_child[s];
+    if (mw_child_cls_is(s, "EDIT") || mw_child_cls_is(s, "COMBOBOX")) {
+        /* M148: real EDIT-control text entry (wine dlls/user32/edit.c
+         * EDIT_WMChar: printable chars append to the text store; VK_BACK
+         * trims; each change sends EN_CHANGE (0x300) to the PARENT as
+         * WM_COMMAND MAKEWPARAM(id, EN_CHANGE) — Everything's EN_CHANGE
+         * handler runs its search on exactly this. v1 swallowed WM_CHAR,
+         * so typed text never appeared and no search ever ran. */
+        if (msg == 0x0102u /* WM_CHAR */ && wp >= 0x20u && wp < 0x10000u) {
+            size_t n = 0;
+            while (n < 127 && c->text[n]) n++;
+            if (n < 127) { c->text[n] = (uint16_t)wp; c->text[n + 1] = 0; }
+            *out = 1;
+            if (c->parent) { /* EN_CHANGE notification */
+                MW_TRACE("[M148] EDIT EN_CHANGE id=%u text_len=%zu", c->id, n + 1);
+                MW_WNDPROC dp = mw_window_proc(c->parent);
+                if (dp)
+                    mw_call_cb4((void*)(uintptr_t)dp, (uintptr_t)c->parent,
+                                0x0111u /* WM_COMMAND */,
+                                (uintptr_t)(((0x0300u /* EN_CHANGE */) << 16) |
+                                            (c->id & 0xFFFFu)),
+                                (long long)(uintptr_t)c->hwnd);
+            }
+            return 1;
+        }
+        if (msg == 0x0100u /* WM_KEYDOWN */ && wp == 0x08u /* VK_BACK */) {
+            size_t n = 0;
+            while (n < 127 && c->text[n]) n++;
+            if (n) c->text[n - 1] = 0;
+            *out = 1;
+            if (c->parent) {
+                MW_WNDPROC dp = mw_window_proc(c->parent);
+                if (dp)
+                    mw_call_cb4((void*)(uintptr_t)dp, (uintptr_t)c->parent,
+                                0x0111u, (uintptr_t)((0x0300u << 16) | (c->id & 0xFFFFu)),
+                                (long long)(uintptr_t)c->hwnd);
+            }
+            MW_TRACE("[M148] EDIT VK_BACK -> len=%zu", (size_t)(n ? n - 1 : 0));
+            return 1;
+        }
+    }
     if (mw_child_cls_is(s, "ComboBoxEx32")) { /* SW-1551 */
         long long ce_r;
         if (mw_comboex_msg(s, msg, wp, lp, &ce_r, c->hwnd)) { *out = ce_r; return 1; }
@@ -19734,7 +19781,8 @@ static int mw_commonctl_msg(int s, uint32_t msg, uintptr_t wp, long long lp, lon
         if (!lv) return 0;
         switch (msg) {
         case 0x1004u: /* LVM_GETITEMCOUNT */
-            *out = (long long)lv->items; return 1;
+            *out = (long long)((lv->ownerdata && lv->vcount) ? lv->vcount : lv->items);
+            return 1;
         /* SW-1583: wine listview.c color + extended-style observables.
          * Defaults per wine LISTVIEW_Init; SET* return TRUE (nonzero),
          * GET* return the stored value; SETEXTENDEDLISTVIEWSTYLE returns
@@ -19763,6 +19811,15 @@ static int mw_commonctl_msg(int s, uint32_t msg, uintptr_t wp, long long lp, lon
             int idx = (int)wp;
             *out = (idx >= 0 && idx < MW_LV_MAXCOL && (uint32_t)idx < lv->cols)
                    ? (long long)lv->colw[idx] : 0;
+            return 1;
+        }
+        case 0x102Fu: { /* M148: LVM_SETITEMCOUNT — wine listview.c
+             * LISTVIEW_SetItemCount: stores the virtual row count; with
+             * LVS_OWNERDATA the app supplies cells on demand later. */
+            lv->vcount = (uint32_t)(int32_t)wp;
+            lv->ownerdata = 1;
+            *out = 1;
+            MW_TRACE("[LV] SETITEMCOUNT -> %u (ownerdata)", lv->vcount);
             return 1;
         }
         case 0x1007u: case 0x104Du: { /* LVM_INSERTITEMA/W: real insert+shift (SW-976/977) */
@@ -23044,15 +23101,62 @@ static void mw_engine_paint_children(void* hwnd) {
             if (lv) { /* item rows: subitems at their column x offsets */
                 int rowh = 15;
                 int iy = y + 2 + ((lv->cols > 0) ? 18 : 2);
-                for (uint32_t r = 0; r < lv->items && iy + rowh <= y + h - 2;
+                /* M148: virtual lists (Everything, procexp, RAMMap) announce
+                 * rows via LVM_SETITEMCOUNT and supply cell text on demand
+                 * through LVN_GETDISPINFO (wine
+                 * dlls/comctl32/listview.c LISTVIEW_GetItemDispInfo: the
+                 * control sends the notification to the parent for each
+                 * cell it needs to draw). */
+                uint32_t nrows = (lv->ownerdata && lv->vcount) ? lv->vcount
+                                                               : lv->items;
+                static uint16_t dispbuf[MW_LV_MAXSUB][128]; /* per-frame scratch: parent fills on demand */
+                static uint16_t dispbuf2[MW_LV_MAXSUB][128];
+                for (uint32_t r = 0; r < nrows && iy + rowh <= y + h - 2;
                      r++, iy += rowh) {
                     int cx = x + 4;
                     for (int c = 0; c < MW_LV_MAXSUB; c++) {
-                        if (!lv->txt[r][c][0]) continue;
+                        const uint16_t* cell = NULL;
+                        if (lv->ownerdata && lv->vcount && r < MW_LV_MAXITEM) {
+                            if (lv->txt[r][c][0]) {
+                                cell = lv->txt[r][c];
+                            } else {
+                                /* pull the cell from the owner: NMLVDISPINFOW
+                                 * {NMHDR, LVITEMW{mask=LVIF_TEXT, iItem,
+                                 * iSubItem, pszText, cchTextMax}} — x64
+                                 * offsets: NMHDR 24 bytes (hwndFrom 0,
+                                 * idFrom 8, code 16); LVITEMW: mask@24,
+                                 * iItem@28, iSubItem@32, pszText@48,
+                                 * cchTextMax@56 (wine commctrl.h). */
+                                uint16_t* buf = dispbuf[c];
+                                uint8_t nmlv[112];
+                                memset(nmlv, 0, sizeof(nmlv));
+                                *(uint64_t*)(nmlv + 0) = (uint64_t)(uintptr_t)(MW_CHILD_BASE | (uintptr_t)(i + 1)); /* hwndFrom */
+                                *(uint64_t*)(nmlv + 8) = (uint64_t)g_child[i].id;                    /* idFrom */
+                                *(uint32_t*)(nmlv + 16) = 0xFFFFFF4Fu; /* LVN_GETDISPINFOW = 0u-177u */
+                                *(uint32_t*)(nmlv + 24) = 0x1u;        /* LVIF_TEXT */
+                                *(int32_t*)(nmlv + 28) = (int32_t)r;   /* iItem */
+                                *(int32_t*)(nmlv + 32) = c;            /* iSubItem */
+                                *(uint16_t**)(nmlv + 48) = buf;        /* pszText */
+                                *(int32_t*)(nmlv + 56) = 128;          /* cchTextMax */
+                                buf[0] = 0;
+                                MW_WNDPROC dp = mw_window_proc(g_main_hwnd);
+                                if (dp) {
+                                    mw_call_cb4((void*)(uintptr_t)dp,
+                                                (uintptr_t)g_main_hwnd,
+                                                0x4Eu /* WM_NOTIFY */,
+                                                (uintptr_t)g_child[i].id,
+                                                (long long)(uintptr_t)nmlv);
+                                    cell = buf;
+                                }
+                            }
+                        } else {
+                            cell = lv->txt[r][c];
+                        }
+                        if (!cell || !cell[0]) continue;
                         char it[48];
                         int nn = 0;
-                        for (; nn < 40 && lv->txt[r][c][nn]; nn++) {
-                            uint16_t ch = lv->txt[r][c][nn];
+                        for (; nn < 40 && cell[nn]; nn++) {
+                            uint16_t ch = cell[nn];
                             it[nn] = (ch >= 0x20 && ch < 0x7F) ? (char)ch : '?';
                         }
                         it[nn] = 0;
@@ -23067,6 +23171,7 @@ static void mw_engine_paint_children(void* hwnd) {
                         if (cx >= x + w - 8) break;
                     }
                 }
+                (void)dispbuf2;
             }
         } else if (!strcmp(g_child[i].cls, "Scintilla")) {
             /* M146 (P3-C, Notepad++ 8.9.8.1): guest-owned editor. npp
@@ -24304,34 +24409,16 @@ static int mw_gui_next_event(void* msg, void* hwnd, int consume, const char* api
     if (g_char_pending) { /* SWEEP-006: TranslateMessage-queued WM_CHAR comes next */
         uint32_t ch = g_char_pending;
         if (consume) { g_char_pending = 0; g_delivered++; }
-        mw_gui_fill_msg(msg, h, 0x0102u, (uintptr_t)ch, 1);
+        /* M148: the CHAR follows its KEYDOWN to the FOCUS window (real
+         * Win32: WM_CHAR targets the same window that got the key) — the
+         * old code delivered to the main hwnd even when the keydown went
+         * to the focused child EDIT. */
+        mw_gui_fill_msg(msg, g_mw_focus_win ? g_mw_focus_win : h, 0x0102u, (uintptr_t)ch, 1);
         if (consume)
             MW_TRACE("[GUI-EVENT] #%d %s -> WM_CHAR 0x%x", g_delivered, api, ch);
         return 1;
     }
-    /* SW-1318: matched WM_KEYUP for the previous scripted WM_KEYDOWN
-     * (MW_GUI_KEYUP=1). Delivered BEFORE the next scripted key so a
-     * keystroke is DOWN then UP, like a real keyboard. */
-    if (g_keyup_pending) {
-        uint32_t vk = g_keyup_pending;
-        if (consume) { g_keyup_pending = 0; g_delivered++; }
-        mw_key_set_up(vk);
-        mw_gui_fill_msg(msg, h, 0x0101u /*WM_KEYUP*/, (uintptr_t)vk,
-                        mw_key_lparam(vk, 0) /* scan 1|prev|transition (+ext) */);
-        if (consume)
-            MW_TRACE("[GUI-EVENT] #%d %s -> WM_KEYUP VK=0x%x", g_delivered, api, vk);
-        return 1;
-    }
-    if (g_keyi < g_keyn && (g_delivered % g_key_every) == 0) {
-        uint32_t vk = g_keyv[g_keyi++];
-        mw_accel_note_vk(vk);
-        mw_key_set_down(vk); /* SW-1318: async state = delivered key */
-        if (g_keyup_enable == 1) g_keyup_pending = vk;
-        if (consume) g_delivered++;
-        mw_gui_fill_msg(msg, h, 0x0100u, (uintptr_t)vk, mw_key_lparam(vk, 1));
-        if (consume) MW_TRACE("[GUI-EVENT] #%d %s -> WM_KEYDOWN VK=0x%x", g_delivered, api, vk);
-        return 1;
-    }
+
     /* SWEEP-013: scripted clicks -> WM_COMMAND to the main window */
     if (g_clicki < g_clickn && (g_delivered % g_click_every) == 0) {
         uint32_t id = g_clickv[g_clicki++];
@@ -24459,6 +24546,54 @@ static int mw_gui_next_event(void* msg, void* hwnd, int consume, const char* api
         if (consume) MW_TRACE("[GUI-EVENT] #%d %s -> POSTED 0x%04x hwnd=%p (SW-1270)",
                               g_delivered, api, pm, ph);
         return 1;
+
+    /* M148: KEYBOARD priority over mouse and generated paints — real Win32
+     * processes the focused window's posted input before generated
+     * messages (wine dlls/user32/message.c queue priority), and the old
+     * order let posted floods + mouse pacing starve scripted keys
+     * indefinitely (Everything's run: 26 deliveries, zero WM_KEYDOWN). */
+    /* SW-1318: matched WM_KEYUP for the previous scripted WM_KEYDOWN
+     * (MW_GUI_KEYUP=1). Delivered BEFORE the next scripted key so a
+     * keystroke is DOWN then UP, like a real keyboard. */
+    if (g_keyup_pending) {
+        uint32_t vk = g_keyup_pending;
+        if (consume) { g_keyup_pending = 0; g_delivered++; }
+        mw_key_set_up(vk);
+        mw_gui_fill_msg(msg, g_mw_focus_win ? g_mw_focus_win : h, /* M148: focus routing */
+                        0x0101u /*WM_KEYUP*/, (uintptr_t)vk,
+                        mw_key_lparam(vk, 0) /* scan 1|prev|transition (+ext) */);
+        if (consume)
+            MW_TRACE("[GUI-EVENT] #%d %s -> WM_KEYUP VK=0x%x", g_delivered, api, vk);
+        return 1;
+    }
+    /* M148: input beats generated messages (wine dlls/user32/message.c:
+     * posted first, then input, WM_PAINT/WM_TIMER generated last). The old
+     * modulo pacing let posted floods + paint generation starve scripted
+     * keys indefinitely — Everything's typed-query run delivered ONE key of
+     * three (the gate-bypass branch needed !g_timer_live, blocked while the
+     * app's keep-alive timer lived). Real keyboards deliver at typing rate,
+     * not at modulo intervals; the pump round still spaces them. */
+    if (g_keyi < g_keyn) {
+        /* M148: PEEK, not pop — non-consuming pump rounds (PM_NOREMOVE
+         * peeks) must not eat key slots: v1 advanced g_keyi before the
+         * consume gate, so probe rounds silently discarded keys
+         * (Everything's 3-key query delivered one character). */
+        uint32_t vk = g_keyv[g_keyi];
+        mw_accel_note_vk(vk);
+        mw_key_set_down(vk); /* SW-1318: async state = delivered key */
+        if (g_keyup_enable == 1) g_keyup_pending = vk;
+        if (consume) g_keyi++;
+        if (consume) g_delivered++;
+        /* M148: keyboard goes to the FOCUS window (wine
+         * dlls/user32/message.c: the focused thread's focus window receives
+         * WM_KEYDOWN) — the old code delivered to the pump's main hwnd, so
+         * Everything's typed characters never reached its search EDIT
+         * (SetFocus(0x30002) was called and tracked but ignored). */
+        mw_gui_fill_msg(msg, g_mw_focus_win ? g_mw_focus_win : h,
+                        0x0100u, (uintptr_t)vk, mw_key_lparam(vk, 1));
+        if (consume) MW_TRACE("[GUI-EVENT] #%d %s -> WM_KEYDOWN VK=0x%x", g_delivered, api, vk);
+        return 1;
+    }
     }
     if (g_size_pending) {
         /* SW-1287: deliver WM_SIZE(SIZE_RESTORED, MAKELONG(w,h)) before the
@@ -24595,12 +24730,14 @@ static int mw_gui_next_event(void* msg, void* hwnd, int consume, const char* api
         }
     }
     if (g_keyi < g_keyn && !g_timer_live) {
-        uint32_t vk = g_keyv[g_keyi++];
+        uint32_t vk = g_keyv[g_keyi]; /* M148: peek, not pop (see above) */
         mw_accel_note_vk(vk);
         mw_key_set_down(vk); /* SW-1318: gate-bypass delivers real keys too */
         if (g_keyup_enable == 1) g_keyup_pending = vk;
+        if (consume) g_keyi++;
         if (consume) g_delivered++;
-        mw_gui_fill_msg(msg, h, 0x0100u, (uintptr_t)vk, mw_key_lparam(vk, 1));
+        mw_gui_fill_msg(msg, g_mw_focus_win ? g_mw_focus_win : h, /* M148: focus routing */
+                        0x0100u, (uintptr_t)vk, mw_key_lparam(vk, 1));
         if (consume) MW_TRACE("[GUI-EVENT] #%d %s -> WM_KEYDOWN VK=0x%x (gate-bypass)", g_delivered, api, vk);
         return 1;
     }
@@ -24851,6 +24988,21 @@ static long long mw_gui_dispatch_msg(const void* msg) {
                 long long r = mw_call_cb4((void*)pv,
                                           (uintptr_t)(uint32_t)(uintptr_t)hwnd,
                                           (uintptr_t)m, wp, (intptr_t)lp);
+                /* M148: EDIT fall-through — the guest subclass returned 0 for
+                 * WM_CHAR / VK_BACK, i.e. it did NOT consume the character
+                 * (real Edit procs return nonzero for handled input), so the
+                 * ORIGINAL Edit proc must now process it: append to the text
+                 * store + EN_CHANGE the parent (wine dlls/user32/edit.c
+                 * EDIT_WMChar). v1 dropped the character — typed text never
+                 * appeared in Everything's search EDIT and no search ran. */
+                if (r == 0 && (m == 0x0102u || (m == 0x0100u && wp == 0x08u))) {
+                    long long ctl_r = 0;
+                    if (mw_commonctl_msg(cs, m, wp, lp, &ctl_r)) {
+                        MW_TRACE("[GUI-EVENT] dispatch %s child=%p -> engine EDIT model (r=%lld)",
+                                 mw_wm_name(m), hwnd, r);
+                        return ctl_r;
+                    }
+                }
                 MW_TRACE("[GUI-EVENT] dispatch %s child=%p -> %lld (SW-1398)",
                          mw_wm_name(m), hwnd, r);
                 return r;
