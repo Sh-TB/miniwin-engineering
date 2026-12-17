@@ -22972,6 +22972,18 @@ static void mw_engine_paint_children(void* hwnd) {
                     }
                 }
             }
+        } else if (!strcmp(g_child[i].cls, "Scintilla")) {
+            /* M146 (P3-C, Notepad++ 8.9.8.1): guest-owned editor. npp
+             * statically links Scintilla — the child's class proc (captured
+             * SW-1334, dispatched SW-1398) paints the full editor surface
+             * (gutter, text, caret) on its own WM_PAINT. The engine's
+             * STATUSBAR-identity chrome (SW-1521 fallback) painted OVER
+             * that = the gray edit area defect FD-2. Real Windows: the
+             * control's own wndproc owns its pixels (wine
+             * dlls/user32/painting.c). No engine chrome, no recursion —
+             * the guest owns this rect entirely. */
+            painted++;
+            continue;
         } else if (!strcmp(g_child[i].cls, "SysHeader32")) {
             /* M146 (P3-A): header control render — Wine comctl32 header.c
              * paints a flat button-band: cell face, right separators, the
@@ -26417,6 +26429,14 @@ __attribute__((ms_abi)) int mw_BitBlt(void* hdcDst, int x, int y, int w, int h,
     uint32_t base = rop & 0x00FFFFFFu;
     MWBmp* D = mw_dc_surface(hdcDst);
     MWBmp* S = mw_dc_surface(hdcSrc);
+    /* M146 P3-C finding: npp's Scintilla 5 emits BitBlts with NEGATIVE
+     * width (x=25,w=-25,src@25 — a zero-clip scroll artifact, 4 total).
+     * GDI-valid negative-width blts do nothing (the loops below iterate
+     * col<w = zero iterations). The editor paint pipeline reaches
+     * BeginPaint but draws no text/fills — the remaining gate is
+     * guest-internal paint state (PAINTSTRUCT.rcPaint contract /
+     * Scintilla 5 direct-function draw path), next milestone. */
+    if (w < 0) { w = 0; } /* negative width = empty blt, not UB */
     if (base == 0x00000042u) { /* BLACKNESS */
         if (D) mwb_fill(D, x, y, w, h, 0x000000);
         return 1;
