@@ -24878,7 +24878,15 @@ static void mw_nc_paint_frame(void) {
     {
         int band = mw_menu_band();
         if (band > 0) {
-            int by = MW_NC_FRAME + MW_NC_CAP_H;
+            /* M145 (WS-A defect LD-2): g_surf is the CLIENT plane — the
+             * caption is composited only into the framed copy, so the band's
+             * surface position is y=0 (where the SW-1520 model draws it).
+             * The old by = MW_NC_FRAME + MW_NC_CAP_H (=23) assumed g_surf
+             * still contained the caption: the re-render landed 23px BELOW
+             * the real band, duplicating the menu row (npp showed an empty
+             * accent-blue strip where the guest's class-brush erase had
+             * wiped the y=0..20 band, plus a second text row at 23..43). */
+            int by = 0;
             if (by + band <= H) {
                 mwb_fill(&g_surf, MW_NC_FRAME, by, W - 2 * MW_NC_FRAME, band, face);
                 mw_band_draw(by, W, H);

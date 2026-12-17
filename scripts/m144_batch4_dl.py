@@ -15,26 +15,26 @@ REPORT = f"{REPO}/evidence/m144/batch4_report.json"
 
 # slot, corpus-id, app, url, kind  — 20 NEW slots (never rendered before)
 BATCH = [
-    ("032-notepad2mod",   "032", "Notepad2 (mod)",        None, "local-npp2mod"),  # already fetched for WS-B
-    ("034-scite-x64",     "034", "SciTE",                 "https://www.scintilla.org/wscite512.zip", "zip"),
-    ("039-beyondcompare", "039", "Beyond Compare",        "https://www.scootersoftware.com/files/bcompare-5.1.3.31450-x64.msi", "msi"),
-    ("043-faststone",     "043", "FastStone Image Viewer","https://www.faststones.org/web/FSViewer746.zip", "zip"),
-    ("050-photofiltre",   "050", "PhotoFiltre",           "https://www.photofiltre-studio.com/pf7/pf-setup-en.exe", "exe"),
-    ("051-sumatrapdf",    "051", "SumatraPDF",            "https://www.sumatrapdf.org/dl/rel/SumatraPDF-3.6.1-x64.zip", "zip"),
-    ("056-abiword",       "056", "AbiWord",               "https://raw.githubusercontent.com/AbiWord/abiword/main/README.md", "page"),
-    ("057-windjview",     "057", "WinDjView",             "https://downloads.sourceforge.net/project/windjview/WinDjView/2.1/WinDjView-2.1-setup.exe", "exe_sf"),
-    ("060-pdf24",         "060", "PDF24 Creator",         None, "page"),
-    ("061-vlc-x64",       "061", "VLC (x64)",             "https://get.videolan.org/vlc/last/win64/vlc-3.0.21-win64.exe", "exe"),
-    ("062-mpc-hc",        "062", "MPC-HC",                None, "gh:clsid2/mpc-hc"),
-    ("065-audacity",      "065", "Audacity",              "https://github.com/audacity/audacity/releases/download/Audacity-3.7.2/audacity-win-3.7.2-x64.exe", "exe"),
-    ("066-winamp",        "066", "Winamp",                "https://wa1.jwa5.net/programs/winamp/winamp5.9.2.full.exe", "exe"),
-    ("069-virtualdub",    "069", "VirtualDub",            "http://files.virtualdub.org/virtualdub-1.10.4.zip", "zip"),
-    ("070-mpc-be",        "070", "Media Player Classic BE", None, "page"),
-    ("072-gpuz",          "072", "GPU-Z",                 "https://gpuz.techpowerup.com/releases/download/GPU-Z.2.63.0/GPU-Z.2.63.0-setup.exe", "exe"),
-    ("074-speccy",        "074", "Speccy",                "https://download.ccleaner.com/spsetup131.exe", "exe"),
-    ("076-cdm",           "076", "CrystalDiskMark",        "https://crystalmark.info/redirect.php?p=CrystalDiskMark", "page"),
-    ("077-processhacker", "077", "Process Hacker",        None, "gh:processhacker/processhacker"),
-    ("082-ditto",         "082", "Ditto Clipboard",       "https://sourceforge.net/projects/ditto-cp/files/Ditto/3.24.246.0/DittoSetup_64bit_3_24_246_0.exe/download", "exe_sf"),
+    ("032-notepad2mod",   "032", "Notepad2 (mod)",        None, "local-npp2mod"),
+    ("111-browserdlview", "111", "BrowserDownloadsView", "https://www.nirsoft.net/utils/browserdownloadsview-x64.zip", "zip"),
+    ("112-driverview",    "112", "DriverView",            "https://www.nirsoft.net/utils/driverview-x64.zip", "zip"),
+    ("113-installedappview","113","InstalledAppView",     "https://www.nirsoft.net/utils/installedappview-x64.zip", "zip"),
+    ("114-gdiview",       "114", "GDIView",               "https://www.nirsoft.net/utils/gdiview-x64.zip", "zip"),
+    ("115-filetypesman",  "115", "FileTypesMan",          "https://www.nirsoft.net/utils/filetypesman-x64.zip", "zip"),
+    ("116-netopenedfiles","116", "NetworkOpenedFiles",    "https://www.nirsoft.net/utils/networkopenedfiles-x64.zip", "zip"),
+    ("117-usbdeview",     "117", "USBDeview",             "https://www.nirsoft.net/utils/usbdeview-x64.zip", "zip"),
+    ("118-uninstallview", "118", "UninstallView",         "https://www.nirsoft.net/utils/uninstallview-x64.zip", "zip"),
+    ("119-wifiinfoview",  "119", "WifiInfoView",          "https://www.nirsoft.net/utils/wifiinfoview-x64.zip", "zip"),
+    ("120-outlookabview", "120", "OutlookAddressBookView","https://www.nirsoft.net/utils/outlookaddressbookview-x64.zip", "zip"),
+    ("121-procactivityview","121","ProcessActivityView",  "https://www.nirsoft.net/utils/processactivityview-x64.zip", "zip"),
+    ("122-specialfoldersview","122","SpecialFoldersView", "https://www.nirsoft.net/utils/specialfoldersview-x64.zip", "zip"),
+    ("123-mpchc-x64",     "123", "MPC-HC 1.7.13 x64",     "https://github.com/mpc-hc/mpc-hc/releases/download/1.7.13/MPC-HC.1.7.13.x64.zip", "zip"),
+    ("124-keepassxc",     "124", "KeePassXC 2.8.0",       "https://github.com/keepassxreboot/keepassxc/releases/download/2.8.0/KeePassXC-2.8.0-x64.zip", "zip"),
+    ("125-qbittorrent",   "125", "qBittorrent 5.3.1 setup","https://github.com/qbittorrent/qBittorrent/releases/download/release-5.3.1/qbittorrent_5.3.1_x64_setup.exe", "exe"),
+    ("126-rainmeter",     "126", "Rainmeter 5.0 setup",   "https://github.com/rainmeter/rainmeter/releases/download/v5.0.0.5385/Rainmeter-5.0.exe", "exe"),
+    ("127-far-x64",       "127", "Far Manager 3.0 x64",   "https://github.com/FarGroup/FarManager/releases/download/ci/v3.0.6767.5081/Far_3.0.6767.5081_x64_20261217_876d03f.7z", "zip7z"),
+    ("128-subtitleedit",  "128", "SubtitleEdit CLI x64",  "https://github.com/SubtitleEdit/subtitleedit/releases/download/v5.4.0/SeConv-Windows-x64.zip", "zip"),
+    ("129-produkey-old",  "129", "ProduKey 1.98 (M143 pin)", "https://www.nirsoft.net/utils/produkey-x64.zip", "zip"),
 ]
 
 def sha256(p):
@@ -113,6 +113,12 @@ for slot, cid, app, url, kind in BATCH:
             rec["sha256"] = sha256(dst)
             if fn.lower().endswith(".zip"):
                 subprocess.run(["unzip", "-oq", dst, "-d", d], capture_output=True, timeout=240)
+            elif fn.lower().endswith(".7z"):
+                z = subprocess.run(["7zz", "x", "-y", f"-o{d}", dst], capture_output=True, timeout=300)
+                if z.returncode != 0:
+                    z = subprocess.run(["7z", "x", "-y", f"-o{d}", dst], capture_output=True, timeout=300)
+                    if z.returncode != 0:
+                        raise RuntimeError("NO_7Z_TOOL")
             elif kind == "msi":
                 pass  # msi: extract later if needed
             rec["status"] = "DOWNLOADED"

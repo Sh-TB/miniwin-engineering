@@ -104,3 +104,21 @@ id,name,appdb_url,appdb_id,rating,report_url,report_date,app_version,architectur
 102,RegScanner,UNKNOWN,UNKNOWN,NOT_VERIFIED,NOT_FETCHED,,,PE32+(x64),,,artifacts/pilot100/dl/100c-regscanner,544e5be03c0722bd98df17ef795967e94bbeb4aa14ae981fa1537fccef0649a9,"WINE_RENDER_CONFIRMED (M143 batch-3, sd=121.2, PE32+(x64))",BATCH3,NOT_TESTED,evidence/pilot100/100c-regscanner/wine.png
 103,BulkFileChanger,UNKNOWN,UNKNOWN,NOT_VERIFIED,NOT_FETCHED,,,PE32+(x64),,,artifacts/pilot100/dl/100d-bulkfilechanger,69b06922d1b8341bb0909ae83010e4e5c934a1c9f92ffe8d57f34153c0010ff8,"WINE_RENDER_CONFIRMED (M143 batch-3, sd=120.8, PE32+(x64))",BATCH3,NOT_TESTED,evidence/pilot100/100d-bulkfilechanger/wine.png
 104,MultiMonitorTool,UNKNOWN,UNKNOWN,NOT_VERIFIED,NOT_FETCHED,,,PE32+(x64),,,artifacts/pilot100/dl/100g-multimonitortool,99b472f85fd905d7ffea461f80362ca1ddfbb13b958f21b14d8c94b542d938da,"WINE_RENDER_CONFIRMED (M143 batch-3, sd=118.7, PE32+(x64))",BATCH3,NOT_TESTED,evidence/pilot100/100g-multimonitortool/wine.png
+032,Notepad2 (mod),,,,,,,,wine-9.0 (kron4ek amd64),,,1b6555ddd2ae2416,WINE_RENDER_CONFIRMED,,,
+111,BrowserDownloadsView,,,,,,,,wine-9.0 (kron4ek amd64),,,bb25bafb1ed7e450,WINE_RENDER_CONFIRMED,,,
+112,DriverView,,,,,,,,wine-9.0 (kron4ek amd64),,,ba08f39c54b7be52,WINE_RENDER_CONFIRMED,,,
+113,InstalledAppView,,,,,,,,wine-9.0 (kron4ek amd64),,,1e73fc0a1dcad59e,WINE_RENDER_CONFIRMED,,,
+114,GDIView,,,,,,,,wine-9.0 (kron4ek amd64),,,145adeb8c816229d,WINE_RENDER_CONFIRMED,,,
+115,FileTypesMan,,,,,,,,wine-9.0 (kron4ek amd64),,,dc109fd69020f4a1,WINE_RENDER_CONFIRMED,,,
+116,NetworkOpenedFiles,,,,,,,,wine-9.0 (kron4ek amd64),,,c5fb75136b0204c9,WINE_RENDER_CONFIRMED,,,
+117,USBDeview,,,,,,,,wine-9.0 (kron4ek amd64),,,83195a527e8f89ae,WINE_RENDER_CONFIRMED,,,
+119,WifiInfoView,,,,,,,,wine-9.0 (kron4ek amd64),,,65cb9ef264cb6c04,WINE_RENDER_PARTIAL,,,
+120,OutlookAddressBookView,,,,,,,,wine-9.0 (kron4ek amd64),,,d98b52414e8be976,WINE_RENDER_PARTIAL,,,
+121,ProcessActivityView,,,,,,,,wine-9.0 (kron4ek amd64),,,2c394c9cf6312d1f,WINE_RENDER_CONFIRMED,,,
+122,SpecialFoldersView,,,,,,,,wine-9.0 (kron4ek amd64),,,c0028afc575a5011,WINE_RENDER_CONFIRMED,,,
+123,MPC-HC 1.7.13 x64,,,,,,,,wine-9.0 (kron4ek amd64),,,f304e73217f1c196,WINE_RENDER_CONFIRMED,,,
+124,KeePassXC 2.8.0,,,,,,,,wine-9.0 (kron4ek amd64),,,e9236c745a5a9449,WINE_RENDER_FAILED,,,
+125,qBittorrent 5.3.1 setup,,,,,,,,wine-9.0 (kron4ek amd64),,,e9236c745a5a9449,WINE_RENDER_FAILED,,,
+126,Rainmeter 5.0 setup,,,,,,,,wine-9.0 (kron4ek amd64),,,e9236c745a5a9449,WINE_RENDER_FAILED,,,
+128,SubtitleEdit CLI x64,,,,,,,,wine-9.0 (kron4ek amd64),,,e9236c745a5a9449,WINE_RENDER_FAILED,,,
+129,ProduKey 1.98,,,,,,,,wine-9.0 (kron4ek amd64),,,2823e03a474cdf9f,WINE_RENDER_CONFIRMED,,,
