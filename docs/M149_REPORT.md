@@ -87,3 +87,14 @@ Issue updates: #48 (the progress comment), #26 (the toolbar-build differential �
 **The remaining fill-trigger divergence (M151):** after the frame title set, wine's app calls GetLogicalDrives IMMEDIATELY (relay adjacency) while MiniWin's proceeds to the Policies/Policy reads; the branch is inside the app's own computation on data already delivered — every engine answer in the visible window now matches wine (string id 0x369 = 15 wchars both sides; the exedir GetFileAttributes check present both sides; the combo item pass runs both sides). The next instrument must be app-internal (a disasm of the init function around the title-set call site, or a difference in the frame's GWL_USERDATA/GetWindowLongPtr answers at the branch point).
 
 **Regression:** the 5-guest batch is byte-identical to M149 (rc/frames/crash per app) — no regressions from the new contract work. G1 12/12 x2.
+
+
+## M151 session addendum — the stale-clone trap + real-line re-verification (M152 baseline)
+
+**The stale-clone trap (recorded for every future turn):** the sandbox recycle replaced `workspace/miniwin-engineering` with an OLD 78-commit lineage that shares almost no history with the real line (origin/main = 481f348, 308 commits, all M-work). Three sessions of SWEEP-* commits + this turn's first hours ran on the stale clone, producing a crash chain (SHGetMalloc -> delay-load -> CharLowerW) that does NOT exist on the real line — every one of those three fixes (IMalloc slot order SW-1410/1412/1501, LoadLibraryExA delegate SW-1221, CharLowerW dual contract SW-1411) was ALREADY absorbed by the real line's engine. The stale-clone ports were abandoned; the tree was reset to origin/main. **Protocol fix: after any recycle, `git fetch` + verify `git merge-base --is-ancestor origin/main HEAD` before trusting local state; commit corpus binaries so recovery is a checkout.**
+
+**Real-line re-verification (481f348 + clean build):**
+- G1 PIN: green (12/12, UPX banner exact, zero crash).
+- WinRAR 7.12 x64: rc=124 parked-pump, 5831 trace lines, ZERO crashes, nag x3 — the M150 stable state holds on the true line. The pane-fill markers (GetLogicalDrives / FindFirstFile(exedir) / LVM inserts) remain absent — the M152 question, instrumented in the M150 addendum (the divergence is app-internal, post-title).
+- **Notepad++ 8.4.x: UNLOCKED — rc=124 parked-pump, 40921 trace lines (7x WinRAR), CreateDialog x6, ZERO crashes, ZERO unresolved imports.** The SWEEP-044/087/091/1501-era import work holds. This is a new second corpus guest at full GUI depth.
+- IDM: unchanged (clean rc=1 WOW64 PE32 diagnostic).
