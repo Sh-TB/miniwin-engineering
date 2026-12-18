@@ -564,6 +564,10 @@ struct FakeProcessParams {
     uint64_t ImgPathBuffer;           /* 0x78 */
 };
 
+/* M152: fwd decls — the SW-1468 unified osver plane is defined below; the
+ * PEB64 init (this function) fills the OS-identity fields from it. */
+static void mw_osver(int* major, int* minor);
+static const char* mw_osver_build(void);
 static void setup_teb_peb(void) {
     memset(g_teb_storage, 0, sizeof(g_teb_storage));
     memset(g_peb_storage, 0, sizeof(g_peb_storage));
@@ -640,6 +644,31 @@ static void setup_teb_peb(void) {
     *(uint64_t*)(peb + 0x10) = (uint64_t)g_image_base; /* ImageBaseAddress */
     *(uint64_t*)(peb + 0x18) = 0;                    /* Ldr = NULL */
     *(uint64_t*)(peb + 0x20) = (uint64_t)params;     /* ProcessParameters */
+    /* M152: PEB64 OS-identity fields — the buffer is memset(0) so
+     * OSMajorVersion read back as 0.0, and Sysinternals RAMMap reads the
+     * PEB version fields DIRECTLY (no API call, hence invisible to the
+     * trace) and concluded "pre-Vista": "RamMap requires Windows Vista or
+     * higher" + ExitProcess. Fill from the unified osver plane (same image
+     * as mw_GetVersionExW / mw_RtlGetVersion: Win10 build 19045). x64 PEB
+     * layout: 0x118 OSMajorVersion, 0x11C OSMinorVersion, 0x120
+     * OSBuildNumber (USHORT), 0x122 OSCSDVersion (USHORT), 0x124
+     * OSPlatformId (ULONG), 0x0B8 NumberOfProcessors. */
+    {
+        int pv_ma = 10, pv_mi = 0;
+        mw_osver(&pv_ma, &pv_mi);
+        if (pv_ma <= 0) { pv_ma = 10; pv_mi = 0; }
+        const char* bstr = mw_osver_build();
+        unsigned build = 19045;
+        if (bstr && bstr[0] >= '0' && bstr[0] <= '9') build = (unsigned)atoi(bstr);
+        *(uint32_t*)(peb + 0x118) = (uint32_t)pv_ma;             /* OSMajorVersion */
+        *(uint32_t*)(peb + 0x11C) = (uint32_t)pv_mi;             /* OSMinorVersion */
+        *(uint16_t*)(peb + 0x120) = (uint16_t)(build & 0xFFFFu); /* OSBuildNumber */
+        *(uint16_t*)(peb + 0x122) = 0;                           /* OSCSDVersion (Win10: none) */
+        *(uint32_t*)(peb + 0x124) = 2;                           /* OSPlatformId = WIN32_NT */
+        *(uint32_t*)(peb + 0x0B8) = 4;                           /* NumberOfProcessors */
+        *(uint32_t*)(peb + 0x0BC) = 0;                           /* NtGlobalFlag (clean boot) */
+        MW_TRACE("[PE64] PEB OS identity seeded: %d.%d b%u", pv_ma, pv_mi, build);
+    }
 
     /* Process Parameters */
     size_t cmd_len = strlen(g_cmdline_ansi) * 2; /* wide char bytes */
@@ -1008,11 +1037,17 @@ __attribute__((ms_abi)) long long mw_winapi_optional_stub(long long a, long long
 typedef struct { uint32_t cbSize, dwMajor, dwMinor, dwBuildNumber; wchar_t szCSDVersion[128]; } MwDllVersionInfo;
 __attribute__((ms_abi)) long long mw_DllGetVersion(MwDllVersionInfo* vi) {
     if (!vi || vi->cbSize < 20) return 0x80004005u; /* E_FAIL-ish honest guard */
-    vi->dwMajor = 5;
-    vi->dwMinor = 82;
-    vi->dwBuildNumber = 3790; /* XP x64 SP2 build plane */
+    /* M152: the engine emulates Windows 10 (MINWIN_OSVER=10.0), but this
+     * late-bind still answered the XP plane 5.82 — RAMMap (Sysinternals
+     * Vista+ check) read comctl32 5.82 and popped "RamMap requires Windows
+     * Vista or higher", blocking its GUI. Real Win10 comctl32!DllGetVersion
+     * answers 6.10 build 19041 (>= 6.0 satisfies Vista+ gates; still >= 4.70
+     * for MFC's toolbar feature gates). */
+    vi->dwMajor = 6;
+    vi->dwMinor = 10;
+    vi->dwBuildNumber = 19041; /* Win10 20H1 build plane */
     vi->szCSDVersion[0] = 0;
-    MW_TRACE("DllGetVersion -> 5.82 (comctl32 model)");
+    MW_TRACE("DllGetVersion -> 6.10 (Win10 comctl32 model)");
     return 0; /* S_OK */
 }
 /* SW-1102k: advapi32!I_QueryTagInformation — SCM service-tag database query
@@ -1312,7 +1347,7 @@ __attribute__((ms_abi)) void* mw_GetProcAddress(void* module, const char* name) 
              * toolbar reads the version struct through it. The anonymous
              * stub left the struct zeroed = comctl 0.0. */
             if (name && strcmp(name, "DllGetVersion") == 0) {
-                MW_TRACE("  -> DllGetVersion (5.82 model)");
+                MW_TRACE("  -> DllGetVersion (Win10 6.10 model)");
                 return (void*)&mw_DllGetVersion;
             }
             /* SW-1102f: the anonymous-stub fallback was INVISIBLE in traces —
@@ -12987,6 +13022,41 @@ static void mw_reg_seed_windows(void) {
             MW_TRACE("reg seed: Winlogon skeleton seeded");
         }
     }
+
+    __attribute__((ms_abi)) int32_t mw_RegCloseKey(void* key); /* defined later (dispatch block) */
+    /* M152: Sysinternals EULA pre-acceptance — every Sysinternals GUI tool
+     * (RAMMap/Autoruns/BgInfo/Diskmon/Procmon/ZoomIt/ADExplorer) gates on
+     * HKCU\Software\Sysinternals\<Tool>\EulaAccepted and pops its license
+     * dialog on first run; RAMMap under the engine reached the EULA and
+     * ExitProcess(0)ed because no user can click Agree in a headless run.
+     * Real deployment images pre-accept the EULA via /accepteula or a
+     * registry preset; seed the standard key set so the tools reach their
+     * main windows (same contract as the wine-prefix import above). */
+    {
+        static const char* const sin_tools[] = {
+            "Autoruns", "BgInfo", "Diskmon", "Process Monitor", "Procmon",
+            "ProcessExplorer", "Procexp", "RAMMap", "ZoomIt", "ADExplorer",
+            "Coreinfo", "TCPView", "Portmon", "PsInfo" };
+        for (int sti = 0; sti < (int)(sizeof(sin_tools) / sizeof(sin_tools[0])); sti++) {
+            char sipath[180];
+            snprintf(sipath, sizeof(sipath), "Software\\Sysinternals\\%s", sin_tools[sti]);
+            void* shk = NULL;
+            if (mw_RegOpenKeyExW((void*)0x80000001u, (const wchar_t*)mw_seed_w(wsub, MW_REG_PATHN, sipath),
+                                 0, 0, &shk) != 0) {
+                if (mw_RegCreateKeyExW((void*)0x80000001u, (const wchar_t*)wsub, 0, NULL, 0, 0, NULL,
+                                       &shk, NULL) == 0) {
+                    uint32_t one = 1;
+                    mw_RegSetValueExW(shk, (const wchar_t*)mw_seed_w(wname, MW_REG_VALN, "EulaAccepted"),
+                                      0, 4u, &one, 4);
+                    mw_RegCloseKey(shk);
+                }
+            } else {
+                mw_RegCloseKey(shk);
+            }
+        }
+        MW_TRACE("reg seed: Sysinternals EULA pre-accepted (%u tools)",
+                 (unsigned)(sizeof(sin_tools) / sizeof(sin_tools[0])));
+    }
     /* SW-1472 (SWEEP-094): EventLog service keys — real Windows ALWAYS has
      * HKLM\System\CurrentControlSet\Services\EventLog with Application/
      * Security/System subkeys; every event-log reader opens them first.
@@ -18555,12 +18625,69 @@ __attribute__((ms_abi)) uint32_t mw_SleepEx(uint32_t ms, int alertable) {
     return 0;
 }
 __attribute__((ms_abi)) uint64_t mw_VerSetConditionMask(uint64_t cm, uint32_t mask, uint8_t cond) {
-    (void)mask; (void)cond;
-    return cm; /* VER_SET_CONDITION folding: keep last */
+    /* M152: real VER_SET_CONDITION folding — each set mask bit gets its
+     * condition byte in the corresponding slot of the 64-bit condition
+     * mask. The old "keep last" fold collapsed e.g. (MAJOR|MINOR) into one
+     * condition, breaking VerifyVersionInfoW evaluation downstream. */
+    for (int b = 0; b < 8; b++)
+        if (mask & (1u << b)) cm |= (uint64_t)cond << (8 * b);
+    return cm;
 }
+/* M152: real VerifyVersionInfoW evaluation. The always-TRUE stub LIED IN
+ * BOTH DIRECTIONS: Sysinternals RAMMap probes the NEGATED check
+ * VerifyVersionInfoW(vi, VER_MAJORVERSION, VER_LESS<<slot | 6) — "is the
+ * system older than Vista?" — the stub answered TRUE and RAMMap popped
+ * "RamMap requires Windows Vista or higher" + ExitProcess, even though
+ * GetVersionExW/RtlGetVersion/PEB all say 10.0. Evaluate each requested
+ * attribute against the unified osver plane; every condition must hold
+ * (Windows ANDs the mask members; on failure ERROR_OLD_WIN_VERSION). */
 __attribute__((ms_abi)) int mw_VerifyVersionInfoW(void* vi, uint32_t mask, uint64_t cond) {
-    (void)vi; (void)mask; (void)cond;
-    return 1; /* claim compatibility */
+    if (!vi || !mask) return 1;
+    uint32_t sysv[8] = {0}; /* per VER_ bit: the SYSTEM's value */
+    uint32_t reqv[8] = {0}; /* per VER_ bit: the guest's requested value */
+    {
+        uint8_t* p = (uint8_t*)vi;
+        uint32_t sz = *(uint32_t*)vi;
+        int ma, mi; mw_osver(&ma, &mi);
+        if (ma <= 0) { ma = 10; mi = 0; }
+        reqv[0] = *(uint32_t*)(p + 8);          /* VER_MINORVERSION: guest minor */
+        reqv[1] = *(uint32_t*)(p + 4);          /* VER_MAJORVERSION: guest major */
+        reqv[2] = *(uint32_t*)(p + 12);         /* VER_BUILDNUMBER */
+        sysv[0] = (uint32_t)mi; sysv[1] = (uint32_t)ma;
+        { const char* b = mw_osver_build();
+          sysv[2] = (b && b[0] >= '0' && b[0] <= '9') ? (uint32_t)atoi(b) : 19045u; }
+        if (sz >= 284) {                        /* OSVERSIONINFOEXW extras */
+            reqv[4] = *(uint16_t*)(p + 278);    /* VER_SERVICEPACKMINOR */
+            reqv[5] = *(uint16_t*)(p + 276);    /* VER_SERVICEPACKMAJOR */
+            reqv[6] = *(uint16_t*)(p + 280);    /* VER_SUITENAME (VER_AND/VER_OR) */
+            reqv[7] = *(uint8_t*)(p + 282);     /* VER_PRODUCT_TYPE */
+            sysv[4] = 0; sysv[5] = 0;           /* Win10: no service pack */
+            sysv[6] = 0x200u;                   /* VER_SUITE_SINGLEUSERTS */
+            sysv[7] = 1;                        /* VER_NT_WORKSTATION */
+        }
+    }
+    static const uint32_t bitv[8] = { 0x1u, 0x2u, 0x4u, 0x8u, 0x10u, 0x20u, 0x40u, 0x80u };
+    int ok = 1;
+    for (int b = 0; b < 8 && ok; b++) {
+        if (!(mask & bitv[b])) continue;
+        uint8_t c = (uint8_t)(cond >> (8 * b)) & 0xFFu;
+        if (b == 6) { /* VER_SUITENAME: AND/OR set membership */
+            if (c == 6) ok = (reqv[6] & sysv[6]) == reqv[6];
+            else if (c == 7) ok = (reqv[6] & sysv[6]) != 0;
+            else ok = 0;
+            continue;
+        }
+        switch (c) {
+            case 1: ok = (sysv[b] == reqv[b]); break;            /* VER_EQUAL */
+            case 2: ok = (sysv[b] >  reqv[b]); break;            /* VER_GREATER */
+            case 3: ok = (sysv[b] >= reqv[b]); break;            /* VER_GREATER_EQUAL */
+            case 4: ok = (sysv[b] <  reqv[b]); break;            /* VER_LESS */
+            case 5: ok = (sysv[b] <= reqv[b]); break;            /* VER_LESS_EQUAL */
+            default: ok = 0; break;
+        }
+    }
+    if (!ok) mw_SetLastError(1150); /* ERROR_OLD_WIN_VERSION */
+    return ok;
 }
 __attribute__((ms_abi)) int mw_VerifyVersionInfoA(void* vi, uint32_t mask, uint64_t cond) {
     /* SW-1461 (SWEEP-093): the A variant was missing entirely; psloglist64
@@ -27982,7 +28109,8 @@ static int w_ver_read_from_file(const char* path, uint8_t* out, uint32_t cap, ui
     fseek(f, 0, SEEK_END);
     long sz = ftell(f);
     fseek(f, 0, SEEK_SET);
-    if (sz < 0x200 || sz > 64 * 1024 * 1024) { fclose(f); return 0; }
+    if (sz < 0x200 || sz > 192 * 1024 * 1024) { fclose(f); return 0; } /* M152: ZoomIt64 68.7MB */
+
     uint8_t* buf = (uint8_t*)malloc((size_t)sz);
     if (!buf) { fclose(f); return 0; }
     if (fread(buf, 1, (size_t)sz, f) != (size_t)sz) { free(buf); fclose(f); return 0; }
@@ -28005,7 +28133,33 @@ static int w_ver_read_from_file(const char* path, uint8_t* out, uint32_t cap, ui
             break;
         }
     }
-    if (!rsrc) { free(buf); return 0; }
+    if (!rsrc) {
+        /* M152: packed images (Sysinternals self-installers: ZoomIt64 68.7MB)
+         * carry a garbage PE data-directory entry for .rsrc
+         * (ZoomIt64: 0x7a8e32f5, far beyond image size) — the packer rewrites
+         * the header only when its stub unpacks, so the resource TREE is
+         * unresolvable from the on-disk header. Real Windows/wine answer the
+         * version query from the unpacked image. Honest fallback: signature
+         * scan for the UTF-16LE "VS_VERSION_INFO" marker; the block begins
+         * 6 bytes earlier ([u16 wLength][u16 wValueLength][u16 wType]) and
+         * wLength is the authoritative block size. */
+        static const uint8_t vsig[] = {
+            0x56,0x00,0x53,0x00,0x5F,0x00,0x56,0x00,0x45,0x00,0x52,0x00,
+            0x53,0x00,0x49,0x00,0x4F,0x00,0x4E,0x00,0x5F,0x00,0x49,0x00,
+            0x4E,0x00,0x46,0x00,0x4F,0x00 }; /* VS_VERSION_INFO */
+        for (long i = 0; i + (long)sizeof(vsig) + 6 <= sz; i++) {
+            if (memcmp(buf + i, vsig, sizeof(vsig)) != 0) continue;
+            long blk = (long)i - 6;
+            uint32_t wl = *(uint16_t*)(buf + blk);
+            if (wl < 34 || wl > cap || blk + wl > sz) continue;
+            memcpy(out, buf + blk, wl);
+            *size_out = wl;
+            MW_TRACE("version-info: signature-scan fallback served %u bytes @0x%lx", wl, blk);
+            free(buf);
+            return 1;
+        }
+        free(buf); return 0;
+    }
     uint8_t* rsrc_end = buf + sz;
     uint32_t rel = 0;
     uint8_t* data = NULL;
