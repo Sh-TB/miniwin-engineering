@@ -37,3 +37,38 @@ Landed in `fd618c7`:
 2. Restore the Everything/procexp staging + re-run the typed-DOC and virtual-list probes.
 3. The GUI-font metrics plane (PuTTY's 100x100).
 4. The INITMENUPOPUP lazy-populate gate + menu cascading (carried from M148).
+
+
+## Phase 2/4 addendum (second session) — three shared fixes + the differential chain
+
+Commits `fd618c7`, `b3cd65a` (pushed). The wine differential (relay `/tmp/m149_relay.log`, 1.18M lines) settled the WinRAR fill-trigger question with THREE shared engine defects, all fixed:
+
+1. **Wine-prefix registry import** — the engine answered ERROR_FILE_NOT_FOUND for every `HKCU\Software\WinRAR` key (a 160-retry loop in the trace); wine SUCCEEDS (the keys exist in the real prefix hive). The engine registry now imports `$MINWIN_WINEPREFIX/{user,system}.reg` (the wine text format: REG_SZ/EXPAND_SZ/BINARY/DWORD; 16384-slot capacity — a real system.reg holds 9249 keys; the SW-1468 identity keys are skipped on import so corpus version pins don't shift).
+2. **OS version plane as the branch selector** — `MINWIN_OSVER=10.0` (wine 9's identity) eliminates WinRAR's XP-era path: the Toolbar\Buttons restore loop (160 reads) vanishes and `SetMenu` executes.
+3. **Show-time activation protocol** — the relay proves WinRAR's pane fill runs inside its `WM_ACTIVATE` handler; the engine now sends `WM_SHOWWINDOW → WM_WINDOWPOSCHANGING → WM_QUERYNEWPALETTE → WM_ACTIVATEAPP → WM_NCACTIVATE → WM_ACTIVATE` synchronously on first `ShowWindow`.
+
+**WinRAR after the fixes (trace @ b3cd65a):** the init chain runs wine-identically through `FindFirstFileW(Themes\winrar_theme_description.txt)`, `FindFirstFileW(Themes\*)`, `FindFirstFileW(rarreg.*)` (the license probe), the `/tmp/Rar$*` temp-cleanup worker thread (FULL lifecycle: FindFirstFile → CloseHandle → FreeLibraryAndExitThread → ExitThread), `CheckTokenMembership`, the evaluation nag (open → EndDialog). Remaining for M150: the pane fill trigger (`FindFirstFileW(exedir\*)` → LVM_INSERTITEMW) — wine's settings parser reads ThemeActive/SizeName + the shell-folder block (ProfilesDirectory ×55 / Desktop ×49 / AppData ×6) + a per-control SendMessage/GetWindowLongPtr(GWLP_USERDATA) loop (×45 pairs) that MiniWin's parser never enters; `ImageList_Create(32x32+16x16) → TB build` never triggers. Instrumented in issue #26.
+
+## Phase 3 addendum — Everything 1.4.1 restored and verified
+
+Guest restored from the voidtools portable zip (`artifacts/sweep050/stage/everything/Everything.exe`, 2.26MB; the prior staging was lost in the recycle). Verified: typed-DOC contract (`WM_CHAR` → `EDIT EN_CHANGE` text_len 1→2→3; `GetWindowTextW` returns 3 wchars; the UI reacts with SetScrollInfo/SetWindowPos); the indexer worker thread runs REAL work (CreateFileW Everything.db + Run History.csv; PostMessageW 0x1401 ×10 queued via SW-1270; WaitForSingleObject idle — a genuine thread lifecycle). **MFT parity evidence**: wine's relay shows `NtFsControlFile → STATUS_PENDING` ×387 — the MFT read never completes under WINE either; the empty result list is the SHARED honest state, not a MiniWin-specific gap.
+
+## Phase 5 addendum — PuTTY
+
+Wine differential: the config dialog = `CreateDialogParamA(id=0x6F)` from a resource DLGTEMPLATE. With the fix stack (wine registry + version plane) MiniWin now EXECUTES both calls (`0x6F`, `0x66`) and mints the config dialog with real template children (BUTTON id=1/1003/1004, EDIT id=1002). Remaining: modeless-dialog click routing (the pump's hit-test targets modal dialogs only) for the Open-button acceptance — M150.
+
+## Phase 7 — the priority batch (artifacts/m149/batch/)
+
+| app | rc | frames | crash | verdict (10-stage contract) |
+|---|---|---|---|---|
+| WinRAR | 124 | 3 | 0 | PARTIAL — init chain wine-identical through license probe + worker thread; pane fill M150 |
+| Everything | 124 | 40 | 0 | TESTED — typed-DOC + index thread verified; MFT shared-limitation documented |
+| putty | 124 | 2 | 0 | PARTIAL — config dialog minted with real children; click-through M150 |
+| Bginfo64 | 124 | 4 | 0 | TESTED — EULA click→accept verified earlier this milestone |
+| RAMMap64 | 0 | 1 | 0 | TESTED — clean exit |
+
+Zero crashes across the batch; G1 12/12 green three times this milestone. Batch run once (the earlier contract probes were deterministic; x3 re-runs queued for M150).
+
+## Governance
+
+Issue updates: #48 (the progress comment), #26 (the toolbar-build differential — the 20% older-issue bucket), #54 (the frontiers update). The lineage survived TWO origin resets this milestone; every commit was pushed immediately after verification (`0857080` → `fd618c7` → `b3cd65a`).
