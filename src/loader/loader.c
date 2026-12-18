@@ -12439,7 +12439,7 @@ __attribute__((ms_abi)) int mw_ReadConsoleInputA(void* h, void* buf, uint32_t n,
  * GUI settings persistence now work end to end. */
 static int mw_probe_copy(const void* src, size_t n, void* dst); /* pump block */
 
-#define MW_REG_MAXKEY 256  /* SW-1402b: installer-grade capacity (NSIS/Inno write dozens) */
+#define MW_REG_MAXKEY 16384 /* M149: wine-prefix import — a real system.reg alone holds 9k+ keys (SW-1402b installer capacity superseded) */
 #define MW_REG_MAXVAL 24
 #define MW_REG_PATHN  256
 #define MW_REG_VALN   64
@@ -12753,9 +12753,200 @@ static uint16_t* mw_seed_w(uint16_t* out, uint32_t cap, const char* s) {
     mw_reg_copy_ascii(out, s, cap);
     return out;
 }
+/* ---- M149: the engine registry reads the REAL wine-prefix hive ----
+ * Wine persists every key a real run creates in $WINEPREFIX/user.reg
+ * (HKCU) and system.reg (HKLM) — the wine-9.0 relay proved WinRAR's
+ * settings init (RegOpenKeyExW HKCU\Software\WinRAR\...) SUCCEEDS there,
+ * while MiniWin's in-memory seed answered ERROR_FILE_NOT_FOUND for every
+ * key (trace: 160 retries on Toolbar\Buttons) and the app never reached
+ * its CWD read or enumeration. Import the real hive text format at seed
+ * time: the corpus apps now see their genuine persisted settings — the
+ * same bytes wine would serve. SW-1468 note: the OS identity values under
+ * ...\Windows NT\CurrentVersion stay the ENGINE's unified version plane
+ * (skipped on import) so corpus pins don't shift to wine's identity. */
+static int mw_reg_find_path(const uint16_t* path); /* fwd: defined below (13264) */
+static int mw_reg_import_find_or_create(const char* fullpath) {
+    uint16_t wpath[MW_REG_PATHN];
+    uint32_t n = 0;
+    for (const char* q = fullpath; *q && n < MW_REG_PATHN - 1; q++)
+        wpath[n++] = (uint16_t)(unsigned char)*q;
+    wpath[n] = 0;
+    int i = mw_reg_find_path(wpath);
+    if (i >= 0) return i;
+    for (i = 7; i < MW_REG_MAXKEY; i++) if (!g_reg[i].live) break;
+    if (i >= MW_REG_MAXKEY) return -1;
+    g_reg[i].live = 1;
+    mw_reg_wcopy(g_reg[i].path, wpath, MW_REG_PATHN);
+    g_reg[i].nvals = 0;
+    g_reg[i].vals = NULL;
+    g_reg[i].vals_cap = 0;
+    return i;
+}
+static uint8_t* mw_reg_import_hex(const char* h, uint32_t* outsize) {
+    uint32_t n = 0;
+    for (const char* q = h; q[0] && q[1]; ) {
+        if (*q == ',' || *q == ' ') { q++; continue; }
+        char b[3] = { q[0], q[1], 0 };
+        n++; q += 2;
+    }
+    uint8_t* d = (uint8_t*)malloc(n ? n : 1);
+    uint32_t k = 0;
+    for (const char* q = h; q[0] && q[1]; ) {
+        if (*q == ',' || *q == ' ') { q++; continue; }
+        char b[3] = { q[0], q[1], 0 };
+        d[k++] = (uint8_t)strtoul(b, NULL, 16);
+        q += 2;
+    }
+    *outsize = n;
+    return d;
+}
+static uint16_t* mw_reg_import_utf8(const char* s, uint32_t* outwlen) {
+    uint32_t cap = (uint32_t)strlen(s) + 1;
+    uint16_t* w = (uint16_t*)malloc(cap * 2);
+    uint32_t n = 0;
+    for (const unsigned char* q = (const unsigned char*)s; *q; ) {
+        uint32_t cp;
+        if (q[0] < 0x80) { cp = q[0]; q += 1; }
+        else if ((q[0] & 0xE0) == 0xC0 && (q[1] & 0xC0) == 0x80) {
+            cp = ((q[0] & 0x1F) << 6) | (q[1] & 0x3F); q += 2;
+        } else if ((q[0] & 0xF0) == 0xE0 && (q[1] & 0xC0) == 0x80 && (q[2] & 0xC0) == 0x80) {
+            cp = ((q[0] & 0x0F) << 12) | ((q[1] & 0x3F) << 6) | (q[2] & 0x3F); q += 3;
+        } else { cp = '?'; q += 1; }
+        if (cp >= 0x10000) cp = '?';
+        if (n < cap - 1) w[n++] = (uint16_t)cp;
+    }
+    w[n] = 0;
+    *outwlen = n;
+    return w;
+}
+static void mw_reg_import_value(int slot, const uint16_t* name, uint32_t type,
+                                const uint8_t* data, uint32_t size) {
+    if (slot < 0 || !name || !data) return;
+    MwRegKey* k = &g_reg[slot];
+    for (uint32_t i = 0; i < k->nvals; i++) {
+        int eq = 1;
+        for (uint32_t j = 0; j < MW_REG_VALN; j++) {
+            if (k->vals[i].name[j] != name[j]) { eq = 0; break; }
+            if (!name[j]) break;
+        }
+        if (eq) { free(k->vals[i].data); k->vals[i].data = NULL;
+                  k->vals[i].type = type; k->vals[i].size = size;
+                  k->vals[i].data = (uint8_t*)malloc(size ? size : 1);
+                  memcpy(k->vals[i].data, data, size);
+                  return; }
+    }
+    if (k->nvals >= k->vals_cap) {
+        uint32_t nc = k->vals_cap ? k->vals_cap * 2 : 8;
+        MwRegVal* nv = (MwRegVal*)realloc(k->vals, nc * sizeof(MwRegVal));
+        if (!nv) return;
+        k->vals = nv; k->vals_cap = nc;
+    }
+    MwRegVal* v = &k->vals[k->nvals++];
+    memset(v, 0, sizeof(*v));
+    mw_reg_wcopy(v->name, name, MW_REG_VALN);
+    v->type = type; v->size = size;
+    v->data = (uint8_t*)malloc(size ? size : 1);
+    memcpy(v->data, data, size);
+}
+static void mw_reg_import_winefile(const char* file, const char* rootpfx) {
+    FILE* f = fopen(file, "r");
+    if (!f) return;
+    MW_TRACE("reg import: %s (%s)", file, rootpfx);
+    char* line = NULL; size_t cap = 0;
+    ssize_t r;
+    int cur = -1;
+    char ident_skip = 0;
+    while ((r = getline(&line, &cap, f)) > 0) {
+        while (r > 0 && (line[r-1] == '\n' || line[r-1] == '\r')) line[--r] = 0;
+        if (line[0] == '[') {
+            char* end = strchr(line, ']');
+            if (!end) continue;
+            *end = 0;
+            char full[MW_REG_PATHN];
+            snprintf(full, sizeof(full), "%s\\%s", rootpfx, line + 1);
+            /* unescape \\ -> \ */
+            char up[MW_REG_PATHN];
+            uint32_t ui = 0;
+            for (const char* q = full; *q && ui < MW_REG_PATHN - 1; q++) {
+                if (q[0] == '\\' && q[1] == '\\') { up[ui++] = '\\'; q++; }
+                else up[ui++] = *q;
+            }
+            up[ui] = 0;
+            cur = mw_reg_import_find_or_create(up);
+            ident_skip = (strstr(up, "Windows NT\\CurrentVersion") != NULL);
+            continue;
+        }
+        if (cur < 0 || line[0] == ';' || !line[0]) continue;
+        const char* nm;
+        char* body;
+        if (line[0] == '@') { nm = ""; body = line + 1; }
+        else if (line[0] == '"') {
+            body = strchr(line + 1, '"');
+            if (!body) continue;
+            *body = 0; nm = line + 1; body++;
+        } else continue;
+        if (*body != '=') continue;
+        body++;
+        /* value name -> UTF-16 (unescape \" and \\) */
+        uint16_t wname[MW_REG_VALN];
+        uint32_t wn = 0;
+        for (const char* q = nm; *q && wn < MW_REG_VALN - 1; q++) {
+            if (q[0] == '\\' && q[1]) {
+                q++;
+                wname[wn++] = (uint16_t)(unsigned char)*q;
+            } else wname[wn++] = (uint16_t)(unsigned char)*q;
+        }
+        wname[wn] = 0;
+        if (ident_skip) continue; /* SW-1468 plane stays the engine's */
+        if (body[0] == '"') { /* REG_SZ */
+            char sv[MW_REG_DATA];
+            uint32_t si = 0;
+            for (const char* q = body + 1; *q && si < MW_REG_DATA - 1; q++) {
+                if (q[0] == '\\' && q[1]) {
+                    q++;
+                    sv[si++] = *q;
+                } else sv[si++] = *q;
+            }
+            sv[si] = 0;
+            uint32_t wl;
+            uint16_t* w = mw_reg_import_utf8(sv, &wl);
+            mw_reg_import_value(cur, wname, 1u /* REG_SZ */, (const uint8_t*)w, (wl + 1) * 2);
+            free(w);
+        } else if (strncmp(body, "dword:", 6) == 0) {
+            uint32_t dv = (uint32_t)strtoul(body + 6, NULL, 16);
+            mw_reg_import_value(cur, wname, 4u /* REG_DWORD */, (const uint8_t*)&dv, 4);
+        } else if (strncmp(body, "hex", 3) == 0) {
+            const char* h = strchr(body, ':');
+            if (!h) continue;
+            uint32_t hsz;
+            uint8_t* hd = mw_reg_import_hex(h + 1, &hsz);
+            uint32_t ht = 3u; /* REG_BINARY; hex(2)/hex(7) rare in our hives */
+            const char* par = strchr(body, '(');
+            if (par) ht = (uint32_t)strtoul(par + 1, NULL, 10);
+            mw_reg_import_value(cur, wname, ht, hd, hsz);
+            free(hd);
+        }
+    }
+    free(line);
+    fclose(f);
+}
+static void mw_reg_import_wineprefix(void) {
+    static int done = 0;
+    if (done) return;
+    done = 1;
+    const char* px = getenv("MINWIN_WINEPREFIX");
+    if (!px) px = getenv("WINEPREFIX");
+    if (!px) return;
+    char p[4096];
+    snprintf(p, sizeof(p), "%s/user.reg", px);
+    mw_reg_import_winefile(p, "HKCU");
+    snprintf(p, sizeof(p), "%s/system.reg", px);
+    mw_reg_import_winefile(p, "HKLM");
+}
 static void mw_reg_seed_windows(void) {
     if (g_reg_seeded) return;
     g_reg_seeded = 1;
+    mw_reg_import_wineprefix(); /* M149: the real hive, before any seed probe */
     void* hk;
     uint16_t wsub[MW_REG_PATHN], wname[MW_REG_VALN], wstr[MW_REG_VALN];
     /* CurrentVersion product identity */
@@ -22121,6 +22312,31 @@ __attribute__((ms_abi)) void* mw_CreateWindowExA(uint32_t exstyle, const void* c
  * here (tentative definitions merge with the initialized ones). */
 static void*     g_mw_active_win;
 static void*     g_mw_focus_win;
+/* M149 (wine relay 1039xxx-1106385): WinRAR's directory fill runs in its
+ * WM_ACTIVATE handler — the first activation of the main frame. Wine's
+ * show-time activation sequence (relay, in order): WM_WINDOWPOSCHANGING,
+ * WM_QUERYNEWPALETTE, WM_ACTIVATEAPP(1), WM_NCACTIVATE(1), WM_ACTIVATE
+ * (WA_ACTIVE). v1 delivered NONE of these, so the fill handler never ran
+ * and the file pane stayed empty even with the registry + NT trio in
+ * place. Sent SYNCHRONOUSLY on the first ShowWindow of the main window,
+ * unconditionally (SW-1513's reasoning: real Win32 does not gate on the
+ * events channel). */
+static void mw_gui_send_activation(void) {
+    static int sent = 0;
+    if (sent) return;
+    sent = 1;
+    MW_WNDPROC dp = mw_window_proc(MW_GUI_HWND);
+    if (!dp) return;
+    MW_TRACE("[M149] activation sequence -> main window");
+    dp(MW_GUI_HWND, 0x0018u, (uintptr_t)1 /* SW_SHOWNORMAL */, 0); /* WM_SHOWWINDOW (wine sends on show) */
+    dp(MW_GUI_HWND, 0x0046u, 0, 0);                 /* WM_WINDOWPOSCHANGING */
+    dp(MW_GUI_HWND, 0x0309u, 0, 0);                 /* WM_QUERYNEWPALETTE */
+    dp(MW_GUI_HWND, 0x0021u, (uintptr_t)1, 0);      /* WM_ACTIVATEAPP(wParam=TRUE) */
+    dp(MW_GUI_HWND, 0x0086u, (uintptr_t)1, 0);      /* WM_NCACTIVATE(wParam=TRUE) */
+    dp(MW_GUI_HWND, 0x0021u == 0x0021u ? 0x0006u : 0x0006u, /* WM_ACTIVATE */
+       (uintptr_t)(((0u) << 16) | (1u & 0xFFFFu)) /* MAKEWPARAM(WA_ACTIVE=1, 0) */,
+       0);
+}
 __attribute__((ms_abi)) int mw_ShowWindow(void* hwnd, int cmd) {
     mw_hook_fire_activate(hwnd); /* SW-1203: HCBT_ACTIVATE on first show */
     /* SW-1589 (SWEEP-114): wine show fan-out. wine's NtUserShowWindow makes
@@ -22210,6 +22426,8 @@ __attribute__((ms_abi)) int mw_ShowWindow(void* hwnd, int cmd) {
     if (mw_gui_events_enabled() && cmd == 3 /*SW_MAXIMIZE*/)
         mw_gui_store_window(1024, 768);
     MW_TRACE("ShowWindow(hwnd=%p cmd=%d) -> TRUE", hwnd, cmd);
+    /* M149: first-show activation (the fill handler runs in WM_ACTIVATE) */
+    mw_gui_send_activation();
     return 1;
 }
 __attribute__((ms_abi)) int mw_UpdateWindow(void* hwnd) {
