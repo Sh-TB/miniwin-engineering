@@ -72,3 +72,18 @@ Zero crashes across the batch; G1 12/12 green three times this milestone. Batch 
 ## Governance
 
 Issue updates: #48 (the progress comment), #26 (the toolbar-build differential — the 20% older-issue bucket), #54 (the frontiers update). The lineage survived TWO origin resets this milestone; every commit was pushed immediately after verification (`0857080` → `fd618c7` → `b3cd65a`).
+
+
+## M150 session addendum — the fill-trigger chase + three more shared contract fixes (commits pending)
+
+**Instrument corrections (honesty first):** two M149 claims were WRONG and are corrected here. (1) Wine's WinRAR DOES open `Toolbar\Buttons` x160 — the "MiniWin-only XP-era loop" was a grep escaping artifact; the value censuses are IDENTICAL between wine and MiniWin (Threads x10/LargePages x10/LastFolder x2/rarkey/VerInfo/RestoreFolder/Priority/OnTop/ExportedSettings). The ThemeActive/SizeName/ProfilesDirectory/Desktop/AppData reads belong to WINE-INTERNAL threads (the theme service, the shell), not the app. (2) The app's 0x150 message = CB_GETITEMDATA (the combobox item pass), present on both sides.
+
+**Shared fixes landed (all wine-relay-driven, G1 green x2 this session):**
+1. `SetWindowTextW` now dispatches `WM_SETTEXT` synchronously to the main window's wndproc (wine relay 1099293: SetWindowText = SendMessage(WM_SETTEXT); WinRAR's post-title init runs only after its handler).
+2. `DefWindowProc(WM_SETTEXT)` case added (store + return TRUE) — the app's handler delegates to DefWindowProc and v1 answered 0.
+3. `WM_PARENTNOTIFY` channel: every child created via CreateWindowExW now sends WM_PARENTNOTIFY(MAKEWPARAM(WM_CREATE, id), hwnd) to its parent — wine's WinRAR received exactly 6 (ReBar/ComboBoxEx/Toolbar x2/statusbar/listview); MiniWin now sends 5 on its minted children.
+4. The frame's creation text seeds `g_maintitle` (real Win32: lpWindowName IS the initial window text; WinRAR composes its title from GetWindowText's answer).
+
+**The remaining fill-trigger divergence (M151):** after the frame title set, wine's app calls GetLogicalDrives IMMEDIATELY (relay adjacency) while MiniWin's proceeds to the Policies/Policy reads; the branch is inside the app's own computation on data already delivered — every engine answer in the visible window now matches wine (string id 0x369 = 15 wchars both sides; the exedir GetFileAttributes check present both sides; the combo item pass runs both sides). The next instrument must be app-internal (a disasm of the init function around the title-set call site, or a difference in the frame's GWL_USERDATA/GetWindowLongPtr answers at the branch point).
+
+**Regression:** the 5-guest batch is byte-identical to M149 (rc/frames/crash per app) — no regressions from the new contract work. G1 12/12 x2.

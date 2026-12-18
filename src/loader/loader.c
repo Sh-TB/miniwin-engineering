@@ -18871,6 +18871,7 @@ typedef struct {
 } MwChild;
 static MwChild g_child[MW_CHILD_MAX];
 static uint16_t g_maintitle[128];
+static uint16_t g_maintitle_buf[128]; /* M150 scratch: CreateWindowExW name seed */
 static void*    g_main_menu = 0;
 /* M147 Phase 4: sticky popup state — TrackPopupMenuEx renders the panel
  * onto the surface at the track point and it stays visible (the engine's
@@ -21902,6 +21903,24 @@ static int mw_child_send_create_seq(void* hwnd, const void* cls_name, int wide,
     (void)wide;
     return 1;
 }
+
+/* M150 (wine relay 1045591-1096569): every child created via CreateWindowExW
+ * sends WM_PARENTNOTIFY(MAKEWPARAM(WM_CREATE, id), child_hwnd) to its parent
+ * synchronously — wine's WinRAR received exactly 6 (one per frame child:
+ * ReBarWindow32, ComboBoxEx32, ToolbarWindow32 x2, msctls_statusbar32,
+ * SysListView32). v1 never sent it; the app's per-child state init that runs
+ * in the handler never executed. Not sent for dialog-template children (the
+ * real dialog manager creates those, not the guest's CreateWindow). */
+static void mw_parent_notify_create(void* parent, void* child, uintptr_t id) {
+    if (!parent || !child) return;
+    if (parent != MW_GUI_HWND && parent != g_main_hwnd && mw_child_slot(parent) >= 0) return;
+    MW_WNDPROC dp = mw_window_proc(MW_GUI_HWND);
+    if (!dp) return;
+    uintptr_t wp = ((id & 0xFFFFu) << 16) | 1u /* WM_CREATE */;
+    long long r = dp(parent, 0x0210u /*WM_PARENTNOTIFY*/, wp, (long long)(uintptr_t)child);
+    MW_TRACE("WM_PARENTNOTIFY(create id=%lu child=%p) -> %lld",
+             (unsigned long)(id & 0xFFFFu), child, r);
+}
 static void* mw_child_register(int sc, void* parent, void* menu,
                                const void* text, int wide, void* hwnd_out_cap) {
     (void)hwnd_out_cap;
@@ -22077,7 +22096,8 @@ __attribute__((ms_abi)) void* mw_CreateWindowExW(uint32_t exstyle, const void* c
                   if (!mw_child_send_create_seq(ch, cls, 1, parent, menu, inst,
                                                 style, exstyle, x, y, w, h,
                                                 param)) /* SW-1335 */
-                      return NULL; }
+                      return NULL;
+                  mw_parent_notify_create(parent, ch, (uintptr_t)menu); /* M150 */ }
         return ch;
     }
     /* SW-1203: WH_CBT pre-create notification — nonzero CANCELS (real CBT) */
@@ -22164,6 +22184,22 @@ __attribute__((ms_abi)) void* mw_CreateWindowExW(uint32_t exstyle, const void* c
          * lpszMenuName) inside CreateWindowEx when hMenu==NULL — wine-notepad
          * registers its menu this way and built its UI around GetMenu()!=NULL */
         mw_class_menu_attach();
+        /* M150: the frame's creation text IS its initial window text
+         * (real Win32: CreateWindow stores lpWindowName; GetWindowText
+         * returns it before any WM_SETTEXT). WinRAR composes its frame
+         * title from GetWindowText's answer ("WinRAR" from creation) +
+         * the evaluation LoadStringW — v1 left g_maintitle empty so the
+         * composed title came out 21 wchars vs wine's 24 and the app's
+         * post-title init diverged. Seed from the creation text. */
+        {
+            const uint16_t* wn = (const uint16_t*)win;
+            if (wn && mw_probe_copy(wn, 254, g_maintitle_buf)) {
+                g_maintitle_buf[127] = 0;
+                mw_w16cpy(g_maintitle, g_maintitle_buf, 128);
+                MW_TRACE("[M150] frame title seeded from lpWindowName (%u wchars)",
+                         (unsigned)mw_w16len(g_maintitle));
+            }
+        }
         long long cr = mw_gui_send_create(); /* SWEEP-006: synchronous WM_CREATE */
         if (cr == -1) { /* SWEEP-050 SW-1258: real contract — -1 cancels creation */
             MW_TRACE("CreateWindowExW(ex=0x%x cls=%p) WM_CREATE=-1 -> NULL (creation cancelled)",
@@ -22218,7 +22254,8 @@ __attribute__((ms_abi)) void* mw_CreateWindowExA(uint32_t exstyle, const void* c
                   if (!mw_child_send_create_seq(ch, cls, 0, parent, menu, inst,
                                                 style, exstyle, x, y, w, h,
                                                 param)) /* SW-1335 */
-                      return NULL; }
+                      return NULL;
+                  mw_parent_notify_create(parent, ch, (uintptr_t)menu); /* M150 */ }
         return ch;
     }
     /* SW-1203: WH_CBT pre-create notification — nonzero CANCELS (real CBT);
@@ -22520,6 +22557,24 @@ __attribute__((ms_abi)) long long mw_DefWindowProcW(void* hwnd, uint32_t msg,
      * forwards it (Scintilla does) saw 0 = FALSE -> CreateWindowEx cancelled
      * the creation that real Windows completes. */
     if (msg == 0x81u) return 1;  /* WM_NCCREATE -> TRUE */
+    /* M150: real DefWindowProc(WM_SETTEXT) — store the text, return TRUE.
+     * WinRAR's WM_SETTEXT case delegates here; its init continues
+     * (GetLogicalDrives -> drive bar -> pane fill) only when the title set
+     * reports success. Wine relay: the frame's WM_SETTEXT answer = 1
+     * (1099293). v1 fell through to 0. */
+    if (msg == 0x000Cu /*WM_SETTEXT*/) {
+        const uint16_t* t = (const uint16_t*)(uintptr_t)lp;
+        uint16_t tmp[128];
+        if (t && mw_probe_copy(t, 254, tmp)) {
+            tmp[127] = 0;
+            int cs = mw_child_slot(hwnd);
+            if (cs >= 0) mw_w16cpy(g_child[cs].text, tmp, 128);
+            else if (hwnd == MW_GUI_HWND || hwnd == g_main_hwnd) mw_w16cpy(g_maintitle, tmp, 128);
+            MW_TRACE("DefWindowProc(WM_SETTEXT) '%u wchars' -> TRUE", (unsigned)mw_w16len(tmp));
+            return 1;
+        }
+        return 1;
+    }
     /* ICON-TRAIN wagon 8 (ported): non-client defaults (Wine user32/nonclient.c
      * NC_HandleNCPaint / NC_HandleNCCalcSize / WM_NCACTIVATE). */
     if (msg == 0x85u) { mw_nc_paint_frame(); return 0; }       /* WM_NCPAINT */
@@ -28902,6 +28957,21 @@ __attribute__((ms_abi)) int mw_SetWindowTextW(void* h, const uint16_t* t) {
             if (s >= 0) mw_w16cpy(g_child[s].text, tmp, 128);
             else if (h == MW_GUI_HWND) mw_w16cpy(g_maintitle, tmp, 128);
             MW_TRACE("SetWindowTextW -> '%u wchars' TRUE", (unsigned)mw_w16len(tmp));
+            /* M150 (wine relay 1099293): SetWindowTextW IS SendMessage(WM_SETTEXT)
+             * for same-thread windows — the target's wndproc must run. WinRAR
+             * composes its frame title (the LoadStringW(0x369) answer) and its
+             * post-title init (GetLogicalDrives, the drive bar, the pane fill
+             * chain) only proceeds after the WM_SETTEXT handler; v1 wrote the
+             * title directly and the app's init diverged from wine right at
+             * the frame title. */
+            if (h == MW_GUI_HWND || h == g_main_hwnd) {
+                MW_WNDPROC dp = mw_window_proc(MW_GUI_HWND);
+                if (dp) {
+                    long long r = dp(h, 0x000Cu /*WM_SETTEXT*/, 0,
+                                     (long long)(uintptr_t)t);
+                    MW_TRACE("SetWindowTextW WM_SETTEXT dispatch -> %lld", r);
+                }
+            }
             return 1;
         }
     }
