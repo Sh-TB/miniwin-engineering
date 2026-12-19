@@ -1422,6 +1422,74 @@ static void* mw_known_dll_handle(const char* low) {
     }
     return NULL;
 }
+/* M156 KE-03: delay-load resolution — wine dlls/ntdll/loader.c
+ * LdrResolveDelayLoadedAPI (kernelbase.spec:1393 forwards
+ * ResolveDelayLoadedAPI there): walk the IMAGE_DELAYLOAD_DESCRIPTOR RVAs,
+ * load the target module by name, snap the single import (by name or
+ * ordinal), write the IAT entry and return the function. Wine12's own
+ * builtins (regedit/winecfg/cmd/...) ship the MSVC delayimp helper and
+ * died at RIP=0 when our import table left kernel32!ResolveDelayLoadedAPI
+ * unresolved (the STUB returned 0 and the CRT called the NULL). */
+#pragma pack(push,1)
+typedef struct { uint32_t DllNameRVA, ModuleHandleRVA, ImportAddressTableRVA,
+                 ImportNameTableRVA, BoundIATRVA, UnloadInfoRVA;
+                 uint32_t dwAttributes; } MwDelayloadDesc;
+#pragma pack(pop)
+__attribute__((ms_abi)) void* mw_ResolveDelayLoadedAPI(void* base, const MwDelayloadDesc* desc,
+        void* dllhook, void* syshook, void* addr, uint32_t flags) {
+    (void)dllhook; (void)syshook; (void)flags;
+    if (!base || !desc || !addr) return NULL;
+    const uint8_t* img = (const uint8_t*)base;
+    void** phmod = (void**)(img + desc->ModuleHandleRVA);
+    void** pIAT  = (void**)(img + desc->ImportAddressTableRVA);
+    const uint64_t* pINT = (const uint64_t*)(img + desc->ImportNameTableRVA);
+    const char* dllname = (const char*)(img + desc->DllNameRVA);
+    long idx = (long)((void**)addr - pIAT);
+    if (idx < 0 || idx > 4096) return NULL;
+    char low[64]; size_t i = 0;
+    for (; dllname[i] && i < sizeof(low) - 1; i++)
+        low[i] = (dllname[i] >= 'A' && dllname[i] <= 'Z') ? (char)(dllname[i] + 32) : dllname[i];
+    low[i] = 0;
+    void* mod = mw_known_dll_handle(low);
+    if (mod) *phmod = mod;
+    uint64_t ord = pINT[idx];
+    void* fn = NULL;
+    if (ord & (1ULL << 63)) {
+        MW_TRACE("ResolveDelayLoadedAPI(%s, ordinal %u) -> NULL (ordinal unsupported)",
+                 dllname, (unsigned)(ord & 0xffff));
+        return NULL;
+    }
+    const uint16_t* hname = (const uint16_t*)(img + (uint32_t)(ord & 0xffffffffu));
+    const char* fname = (const char*)(hname + 2); /* skip Hint */
+    if (mod && g_resolve_proc_fn) {
+        fn = g_resolve_proc_fn(mod, fname);
+        if (fn) fn = mw_pseudo_export_stub(mod, fn); /* in-image pointer, M154 */
+    }
+    if (!fn) {
+        MW_TRACE("ResolveDelayLoadedAPI(%s!%s) -> NULL (unresolved)", dllname, fname);
+        return NULL;
+    }
+    pIAT[idx] = fn;
+    MW_TRACE("ResolveDelayLoadedAPI(%s!%s) -> %p", dllname, fname, fn);
+    return fn;
+}
+/* M156 KE-03 companions: the four UCRT symbols wine12 builtins import
+ * alongside the delay helper (regedit unresolved list). Typed honest. */
+__attribute__((ms_abi)) wchar_t* mw_GetEnvironmentStringsW(void); /* fwd (9579) */
+__attribute__((ms_abi)) wchar_t* mw_get_initial_wide_environment(void) {
+    return mw_GetEnvironmentStringsW(); /* same flat block; no CRT cache */
+}
+__attribute__((ms_abi)) void mw__wperror(const uint16_t* msg) {
+    (void)msg; /* perror(stderr): GDI-lite has no stderr surface for guests */
+}
+__attribute__((ms_abi)) int mw_iswprint(uint32_t c) { return c >= 0x20; }
+/* stdio vswscanf family: report "zero fields parsed" — honest typed stub
+ * (callers treat 0 as parse-failure instead of dereferencing garbage). */
+__attribute__((ms_abi)) int mw___stdio_common_vswscanf(uint64_t opts, const uint16_t* s,
+        size_t len, const uint16_t* fmt, void* locp, void* argv) {
+    (void)opts; (void)s; (void)len; (void)fmt; (void)locp; (void)argv;
+    return 0;
+}
 /* ---- SWEEP-015 SW-801g: UXTHEME dark-mode family ----
  * Win10 undocumented-but-stable ordinals; autoruns64 resolves
  * GetProcAddress(hUxTheme, (LPCSTR)0x87) = ordinal 135. Named entries
@@ -23177,6 +23245,7 @@ static void* mw_icon_store(int w, int h, const uint8_t* bgra) {
 static int mw_ft_ready(void);
 static int mw_ft_text_utf8(MWBmp* S, int x, int y, const char* s, uint32_t col);
 static int mw_ft_width_utf8(const char* s, int* ascent, int* descent, int* lineh);
+static int mw_ft_active(void); /* M156 KE-01 caption path */
 /* SW-1627b: horizontal text clip (real Windows clips labels to the
  * control face); consumed by mwb_ft_blend, reset by the caller. */
 static int g_ft_clip_x0 = -1, g_ft_clip_x1 = -1;
@@ -23219,24 +23288,29 @@ static int mw_band_layout(int W, int (*outx)[24], int (*outw)[24], void* outsub[
     void* msub[24];
     for (int q = 0; q < 24; q++) msub[q] = 0;
     int mitems = mw_menu_band_items(mtxt, mopt, mid, mstate, msub, 24);
-    struct { int w; char s[24]; int sep; } L[24]; int nl = 0;
-    struct { int w; char s[24]; } R[24]; int nr = 0;
+    struct { int w; char s[96]; int sep; } L[24]; int nl = 0;
+    struct { int w; char s[96]; } R[24]; int nr = 0;
     void* rsub[24];
     for (int mi = 0; mi < mitems; mi++) {
-        char mt[24]; int k = 0;
+        /* KE-02: encode the UTF-16 label as UTF-8; the draw goes through
+         * mwb_text8/mwb_textw whose FT branch renders real glyphs — the old
+         * mw_band_glyph mapping collapsed every non-ASCII char to '?'. */
+        char mt[96]; int k = 0;
         int gadget = (mtxt[mi][0] == 0x0009u) || (mtxt[mi][0] == 0x25BCu);
         for (int j = 0; j < 31 && mtxt[mi][j]; j++) {
             uint16_t mc = mtxt[mi][j];
             if (mc == '&') continue;
-            if (k < 23) mt[k++] = mw_band_glyph(mc);
+            if (mc < 0x80) { if (k < 94) mt[k++] = (char)mc; }
+            else if (mc < 0x800) { if (k < 93) { mt[k++] = (char)(0xC0 | (mc >> 6)); mt[k++] = (char)(0x80 | (mc & 0x3F)); } }
+            else { if (k < 92) { mt[k++] = (char)(0xE0 | (mc >> 12)); mt[k++] = (char)(0x80 | ((mc >> 6) & 0x3F)); mt[k++] = (char)(0x80 | (mc & 0x3F)); } }
         }
         mt[k] = 0;
         if (!mt[0]) continue;
         int tw = mwb_textw(mt, 1);
         int right = (mopt[mi] & 0x4000u) || gadget;
-        if (right) { for (int c = 0; c < 24; c++) R[nr].s[c] = mt[c]; R[nr].w = tw; rsub[nr] = msub[mi]; nr++; }
+        if (right) { for (int c = 0; c < 96; c++) R[nr].s[c] = mt[c]; R[nr].w = tw; rsub[nr] = msub[mi]; nr++; }
         else {
-            for (int c = 0; c < 24; c++) L[nl].s[c] = mt[c];
+            for (int c = 0; c < 96; c++) L[nl].s[c] = mt[c];
             L[nl].w = tw; L[nl].sep = (mopt[mi] & 0x400u) ? 1 : 0;
             nl++;
         }
@@ -23263,8 +23337,8 @@ static void mw_band_draw(int y, int W, int H) {
     { /* M147 Phase 4: record band item rects for menu-bar click -> dropdown */
         g_band_items_n = 0;
     }
-    struct { int x; int w; char s[24]; int gray; int sep; } L[24]; int nl = 0;
-    struct { int w; char s[24]; } R[24]; int nr = 0;
+    struct { int x; int w; char s[96]; int gray; int sep; } L[24]; int nl = 0;
+    struct { int w; char s[96]; } R[24]; int nr = 0;
     /* Wagon 23b: NPP parks three tab-bar gadgets at the menu bar's right
      * edge. In the resource their titles are TAB-prefixed shortcut hints
      * ("\tCtrl+N" id=0xa029, POPUP "\x25BC" tab-list, "\tCtrl+W" id=0xa02b)
@@ -23273,12 +23347,15 @@ static void mw_band_draw(int y, int W, int H) {
      * the right-group test is: MF_HELP, or a TAB-prefixed title, or the
      * tab-list triangle — matching what ships in the resource. */
     for (int mi = 0; mi < mitems; mi++) {
-        char mt[24]; int k = 0;
+        /* KE-02 (draw side): UTF-16 label -> UTF-8, FT-rendered glyphs */
+        char mt[96]; int k = 0;
         int gadget = (mtxt[mi][0] == 0x0009u) || (mtxt[mi][0] == 0x25BCu);
         for (int j = 0; j < 31 && mtxt[mi][j]; j++) {
             uint16_t mc = mtxt[mi][j];
             if (mc == '&') continue; /* accelerator marker hidden */
-            if (k < 23) mt[k++] = mw_band_glyph(mc);
+            if (mc < 0x80) { if (k < 94) mt[k++] = (char)mc; }
+            else if (mc < 0x800) { if (k < 93) { mt[k++] = (char)(0xC0 | (mc >> 6)); mt[k++] = (char)(0x80 | (mc & 0x3F)); } }
+            else { if (k < 92) { mt[k++] = (char)(0xE0 | (mc >> 12)); mt[k++] = (char)(0x80 | ((mc >> 6) & 0x3F)); mt[k++] = (char)(0x80 | (mc & 0x3F)); } }
         }
         mt[k] = 0;
         if (!mt[0]) continue;
@@ -23295,7 +23372,7 @@ static void mw_band_draw(int y, int W, int H) {
                 if (mid[mi] == 0xa029u) mt[0] = '+', mt[1] = 0;
                 else if (mid[mi] == 0xa02bu) mt[0] = 'x', mt[1] = 0;
             }
-            for (int c = 0; c < 24; c++) R[nr].s[c] = mt[c];
+            for (int c = 0; c < 96; c++) R[nr].s[c] = mt[c];
             R[nr].w = mwb_textw(mt, 1); nr++;
         } else {
             for (int c = 0; c < 24; c++) L[nl].s[c] = mt[c];
@@ -25727,7 +25804,12 @@ static void mw_surface_dump(const char* kind) {
                             (uint32_t)p[2] << 16 | (uint32_t)p[1] << 8 | p[0]);
                 }
         }
-        /* title text (UTF-16 -> ASCII, white, SWEEP-034: scale 2 = Win10 15px) */
+        /* title text (M156 KE-01: wine user32/nonclient.c draws the FULL
+         * Unicode caption; the old path masked every non-ASCII char to '?'
+         * and the small-frame path truncated to Latin-1 low bytes — the
+         * notepad-title mojibake. The draw below prefers the FT glyph path
+         * (SW-1624 per-codepoint fallback, same fonts as TextOutW) via a
+         * UTF-8 conversion; the ASCII mask stays as the 8x8 fallback.) */
         char t8[128]; int tn = 0;
         for (; tn < 120 && g_maintitle[tn]; tn++)
             t8[tn] = (g_maintitle[tn] >= 0x20 && g_maintitle[tn] < 0x7F) ? (char)g_maintitle[tn] : '?';
@@ -25765,7 +25847,15 @@ static void mw_surface_dump(const char* kind) {
         }
         int tsc = 2;
         if (mwb_textw(t8, tsc) > FW - 130) tsc = 1;
-        if (tn) mwb_text8(&fr, B + 5 + 18 + 3, (CAP - 8 * tsc) / 2, t8, 0xFFFFFF, tsc);
+        {
+            /* KE-01 draw: UTF-8 title through mwb_text8 — its FT branch
+             * (SW-1624) renders the full Unicode caption; its 8x8 fallback
+             * masks to '?' exactly like before when FT is unavailable. */
+            char tu8[512];
+            if (tn) w3_w16_to_utf8z(g_maintitle, tu8, sizeof(tu8));
+            else { snprintf(tu8, sizeof(tu8), "%s", t8); } /* VERSIONINFO fallback */
+            if (tu8[0]) mwb_text8(&fr, B + 5 + 18 + 3, (CAP - 8 * tsc) / 2, tu8, 0xFFFFFF, tsc);
+        }
         /* caption buttons: minimize / maximize / close — flat modern (SWEEP-034) */
         int bx = FW - B - 26 * 3 - 2;
         for (int k = 0; k < 3; k++) {
@@ -25873,11 +25963,12 @@ static void mw_nc_paint_frame(void) {
     }
     /* caption text (guest title, UTF-16 -> ASCII) */
     {
-        char t[64];
-        int n = 0;
-        for (; n < 63 && g_maintitle[n]; n++) t[n] = (char)(g_maintitle[n] & 0xFF);
-        t[n] = 0;
-        if (t[0]) mwb_text8(&g_surf, text_x, cy0 + (ch - 8) / 2, t, 0xFFFFFF, 1);
+        /* KE-01: UTF-8 title through mwb_text8 (FT branch renders full
+         * Unicode; 8x8 fallback masks '?' when FT is unavailable) — the
+         * old Latin-1 byte truncation produced the mojibake captions. */
+        char tu8[512];
+        w3_w16_to_utf8z(g_maintitle, tu8, sizeof(tu8));
+        if (tu8[0]) mwb_text8(&g_surf, text_x, cy0 + (ch - 8) / 2, tu8, 0xFFFFFF, 1);
     }
     /* caption buttons: [_][□][X] at the right end */
     int bx = cx0 + cw - 3;
@@ -46527,6 +46618,10 @@ static ImportEntry g_import_table[] = {
     ENTRY("msvcrt.dll", "_setjmp",               mw__setjmp),
     ENTRY("msvcrt.dll", "_stat64",               mw__stat64),
     ENTRY("msvcrt.dll", "_wstat64",              mw__wstat64),
+    ENTRY("msvcrt.dll", "_get_initial_wide_environment", mw_get_initial_wide_environment), /* M156 KE-03 */
+    ENTRY("msvcrt.dll", "_wperror",              mw__wperror), /* M156 KE-03 */
+    ENTRY("msvcrt.dll", "iswprint",              mw_iswprint), /* M156 KE-03 */
+    ENTRY("msvcrt.dll", "__stdio_common_vswscanf", mw___stdio_common_vswscanf), /* M156 KE-03 */
     ENTRY("msvcrt.dll", "_strdup",               mw__strdup),
     ENTRY("msvcrt.dll", "_stricmp",              mw__stricmp),
     ENTRY("msvcrt.dll", "_time64",               mw__time64),
@@ -47188,6 +47283,8 @@ ENTRY("msvcrt.dll", "wctype", mw_wctype),
     ENTRY("ws2_32.dll", "WSAIoctl", mw_WSAIoctl),
     ENTRY("msvcrt.dll", "__WSAFDIsSet", mw_select), /* shim: FD_ISSET helper */
     ENTRY("KERNEL32.DLL", "LoadLibraryExA", mw_LoadLibraryExA),
+    ENTRY("KERNEL32.DLL", "ResolveDelayLoadedAPI",             mw_ResolveDelayLoadedAPI), /* M156 KE-03 delay-load */
+    ENTRY("NTDLL.DLL", "LdrResolveDelayLoadedAPI",             mw_ResolveDelayLoadedAPI), /* M156 KE-03 wine parity */
     /* ---- OPENSRC-7ZIP wave A (TASK-OPENSRC-7ZIP, BUG-052 era) ---- */
     ENTRY("OLEAUT32.DLL", "SysAllocString",                     mw_SysAllocString),
     ENTRY("OLEAUT32.DLL", "SysAllocStringLen",                  mw_SysAllocStringLen),
