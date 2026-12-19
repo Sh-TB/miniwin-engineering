@@ -74,6 +74,20 @@ static void loadstr(DWORD id, const char* tag, const char* expect) {
            tag, (unsigned long)id, n, out, (unsigned long)err, expect);
 }
 
+static int g_lang_seen = 0; static WORD g_lang_ids[16];
+static BOOL CALLBACK lang_cb(HMODULE h, LPCWSTR t, LPCWSTR n, WORD lang, LONG_PTR p) {
+    (void)h; (void)t; (void)n; (void)p;
+    if (g_lang_seen < 16) g_lang_ids[g_lang_seen] = lang;
+    g_lang_seen++;
+    return g_lang_seen < 8;
+}
+static int g_name_seen = 0;
+static BOOL CALLBACK name_cb(HMODULE h, LPCWSTR t, LPWSTR n, LONG_PTR p) {
+    (void)h; (void)t; (void)n; (void)p;
+    g_name_seen++;
+    return g_name_seen < 32;
+}
+
 int main(void) {
     LCID th = GetThreadLocale();
     printf("ENV GetUserDefaultLangID=%#06x GetUserDefaultUILanguage=%#06x "
@@ -94,15 +108,26 @@ int main(void) {
     loadstr(73, "S12-en-extra", "EN:mixed-3 (id73 exists in en)");
     loadstr(81, "S12-ar-partial", "AR:mixed-block81 (id81 exists in ar)");
     loadstr(83, "S12-ar-missing", "MISS/empty (ar block lacks id83)");
-    /* P5 gap probe: EnumResourceLanguages existence */
-    BOOL have_enum = FALSE;
-    struct { DWORD base; } ctx = { 0 };
-    have_enum = EnumResourceLanguagesW(GetModuleHandleW(NULL), (LPCWSTR)RT_STRING,
-                                       MAKEINTRESOURCEW(1),
-                                       (ENUMRESLANGPROCW)1 /*never called*/, 0);
-    DWORD e2 = GetLastError();
-    printf("S[P5] EnumResourceLanguagesW -> ret=%d err=%lu (crash-free probe; "
-           "proc=1 sentinel so a real impl never calls it)\n", have_enum, (unsigned long)e2);
+    /* P5 (KE-14): real enum semantics — one callback per directory entry */
+    g_lang_seen = 0;
+    BOOL ok1 = EnumResourceLanguagesW(GetModuleHandleW(NULL), (LPCWSTR)RT_STRING,
+                                      MAKEINTRESOURCEW(1), lang_cb, 0);
+    printf("S[P5-langs] EnumResourceLanguagesW(blk1) -> ret=%d n=%d langs="
+           "%#06x,%#06x,%#06x,%#06x expect=0,0401,0407,0409 (dir order)\n",
+           ok1, g_lang_seen,
+           (unsigned)g_lang_ids[0], (unsigned)g_lang_ids[1],
+           (unsigned)g_lang_ids[2], (unsigned)g_lang_ids[3]);
+    g_name_seen = 0;
+    BOOL ok2 = EnumResourceNamesW(GetModuleHandleW(NULL), (LPCWSTR)RT_STRING,
+                                  name_cb, 0);
+    printf("S[P5-names] EnumResourceNamesW(RT_STRING) -> ret=%d n=%d expect=6\n",
+           ok2, g_name_seen);
+    g_name_seen = 0;
+    BOOL ok3 = EnumResourceNamesW(GetModuleHandleW(NULL), (LPCWSTR)97,
+                                  name_cb, 0);
+    DWORD e3 = GetLastError();
+    printf("S[P5-nomiss] EnumResourceNamesW(type97) -> ret=%d err=%lu expect=0,1813\n",
+           ok3, (unsigned long)e3);
     printf("DONE\n");
     return 0;
 }

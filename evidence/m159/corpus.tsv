@@ -1,0 +1,47 @@
+name	rc	crash	frames	lang	strings	exe
+regedit	124	0	0	none	none	regedit.exe
+notepad	124	0	0	none	none	notepad.exe
+winemine	124	0	0	none	none	winemine.exe
+clock	0	0	0	none	none	clock.exe
+winver	139	1	0	none	none	winver.exe
+explorer	139	1	0	none	none	explorer.exe
+msinfo32	0	0	0	none	none	msinfo32.exe
+dxdiag	1	0	0	none	none	dxdiag.exe
+cmd	0	0	0	none	none	cmd.exe
+mshta	0	0	0	none	none	mshta.exe
+hh	0	0	0	none	none	hh.exe
+regsvr32	1	0	0	none	none	regsvr32.exe
+regedit	124	0	10	chose lang=0x0009;	none	regedit.exe
+notepad	124	0	4	chose lang=0x0009;	none	notepad.exe
+winemine	124	0	90	chose lang=0x0009;chose lang=0x0409;	none	winemine.exe
+clock	0	0	101	chose lang=0x0009;	none	clock.exe
+winver	139	1	0	none	none	winver.exe
+explorer	139	1	0	none	none	explorer.exe
+msinfo32	0	0	0	chose lang=0x0009;	none	msinfo32.exe
+dxdiag	1	0	0	none	none	dxdiag.exe
+cmd	0	0	0	chose lang=0x0009;	none	cmd.exe
+mshta	0	0	0	none	none	mshta.exe
+hh	0	0	0	none	none	hh.exe
+regsvr32	1	0	1	chose lang=0x0009;	none	regsvr32.exe
+autoruns64	124	0	3	chose lang=0x0409;	none	Autoruns64.exe
+procexp64	124	0	3	chose lang=0x0409;	none	procexp64.exe
+procmon64	124	0	3	chose lang=0x0409;	none	Procmon64.exe
+rammap64	124	0	15	chose lang=0x0409;	none	RAMMap64.exe
+coreinfo64	0	0	0	chose lang=0x0409;	none	Coreinfo64.exe
+putty	124	0	2	chose lang=0x0409;	none	putty.exe
+puttygen	1	0	0	chose lang=0x0409;	none	puttygen.exe
+pageant	124	0	0	chose lang=0x0409;	none	pageant.exe
+produkey	124	0	3	chose lang=0x0409;	none	ProduKey.exe
+bginfo64	124	0	4	chose lang=0x0409;	none	Bginfo64.exe
+zoomit64	124	0	0	chose lang=0x0409;	none	ZoomIt64.exe
+searchmyfiles	124	0	4	chose lang=0x0409;first entry fallback;	none	SearchMyFiles.exe
+diskmon64	0	0	3	chose lang=0x0409;	none	Diskmon64.exe
+cports	139	1	1	chose lang=0x0409;first entry fallback;	none	cports.exe
+winmergeu	124	0	0	chose lang=0x0409;	none	WinMergeU.exe
+winrar	124	0	3	chose lang=0x0409;	none	WinRAR.exe
+rar_console	0	0	0	chose lang=0x0409;	none	Rar.exe
+notepadpp86	124	0	21	none	none	notepad++.exe
+idman_inst	0	0	3	chose lang=0x0409;	none	idman642build37.exe
+langtest	0	0	0	chose lang=0x0407;chose lang=0x0409;chose lang=0x0809;first entry fallback;	LoadStringW(id=71) -> 10 chars "EN:mixed-1";LoadStringW(id=74) -> 14 chars "EN:mixed-extra";	m159_langtest.exe
+regedit_noenglish	124	0	10	first entry fallback;	none	regedit_noenglish.exe
+notepad_noenglish	124	0	4	first entry fallback;	none	notepad_noenglish.exe

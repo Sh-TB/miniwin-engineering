@@ -151,6 +151,8 @@ static int mw32_i386_seh_raise(uint32_t code, uint32_t flags, uint32_t nargs,
 static int mw32_i386_seh_unwind(uint32_t target_frame, uint32_t target_ip,
                                 uint32_t er_arg, uint32_t retval);
 static long long mw_call_cb2(void* proc, uintptr_t a0, intptr_t a1); /* SW-1354e fwd */
+static long long mw_call_cb3(void* proc, uintptr_t a0, uintptr_t a1, intptr_t a2); /* M159 KE-14 fwd */
+static long long mw_call_cb5(void* proc, uintptr_t a0, uintptr_t a1, uintptr_t a2, uintptr_t a3, intptr_t a4); /* M159 KE-14 fwd */
 static long long mw_call_cb4(void* proc, uintptr_t a0, uintptr_t a1, uintptr_t a2, intptr_t a3); /* SW-1354e fwd */
 static int cpu32_sse2(uint8_t pfx, uint8_t op2);
 static uint32_t alu_rcr32(uint32_t v, unsigned c);
@@ -16428,9 +16430,86 @@ __attribute__((ms_abi)) uint32_t mw_SizeofResource(void* hmod, void* hrsrc) {
     return r;
 }
 __attribute__((ms_abi)) int mw_FreeResource(void* hrsrc) { (void)hrsrc; return 1; }
+/* ---- M159 KE-14: real resource ENUMERATION (was honest no-op stubs) ----
+ * m159_langtest S[P5] demonstrated the gap reproducibly: wine9/wine12 accept
+ * the call shape and deliver one callback per directory entry; MiniWin's
+ * stubs always returned FALSE. Windows/wine semantics: missing TYPE -> FALSE
+ * + 1813, missing NAME -> FALSE + 1814, found -> one callback per entry
+ * (callback FALSE stops the walk), overall TRUE. */
+static int w3_res_locate_dir(void* hmod, const char* aname, const wchar_t* wname,
+                             const char* atype, const wchar_t* wtype, int level,
+                             const uint8_t** dir_out, uint16_t* count_out) {
+    uint8_t* pe = mw_res_pe_base(hmod);
+    if (!pe || !mw_main_image_base()) return 0;
+    uint32_t pe_off = *(uint32_t*)(pe + 0x3c);
+    uint16_t pe_magic = *(uint16_t*)(pe + pe_off + 24);
+    uint32_t dd_off = (pe_magic == 0x20b) ? 108u : 92u;
+    uint16_t num_dd = *(uint16_t*)(pe + pe_off + 24 + dd_off);
+    if (num_dd < 3) return 0;
+    uint32_t rsrc_rva = *(uint32_t*)(pe + pe_off + 24 + dd_off + 4 + 2 * 8);
+    if (!rsrc_rva) return 0;
+    const uint8_t* base = pe + rsrc_rva;
+    const uint8_t* levelp = base;
+    for (int depth = 0; depth < level; depth++) {
+        uint16_t named = *(const uint16_t*)(levelp + 12);
+        uint16_t ided  = *(const uint16_t*)(levelp + 14);
+        uint16_t count = named + ided;
+        const uint8_t* entries = levelp + 16;
+        const uint8_t* next = NULL;
+        for (uint16_t i = 0; i < count; i++) {
+            uint32_t nm = *(const uint32_t*)(entries + i * 8);
+            uint32_t of = *(const uint32_t*)(entries + i * 8 + 4);
+            int match = (depth == 0) ? w3_res_cmp_name(base, nm, atype, wtype) == 0
+                                     : w3_res_cmp_name(base, nm, aname, wname) == 0;
+            if (match && (of & 0x80000000u)) { next = base + (of & 0x7FFFFFFFu); break; }
+        }
+        if (!next) {
+            mw_SetLastError(depth == 0 ? 1813 : 1814);
+            return 0;
+        }
+        levelp = next;
+    }
+    *dir_out = levelp;
+    *count_out = *(const uint16_t*)(levelp + 12) + *(const uint16_t*)(levelp + 14);
+    return 1;
+}
+/* entry -> callback name: ID entries as IS_INTRESOURCE pointers; named
+ * entries handed to the guest as a pointer into the mapped resource section
+ * (WORD len + UTF-16, the IMAGE_RESOURCE_DIR_STRING_U layout Windows passes).
+ * A-path callers get an ASCII copy (same lossy map as the other A helpers). */
+static void res_entry_to_names(const uint8_t* base, uint32_t nm,
+                               const wchar_t** wout, char* aout, size_t asz) {
+    if (nm & 0x80000000u) {
+        const uint8_t* sp = base + (nm & 0x7FFFFFFFu);
+        *wout = (const wchar_t*)(sp + 2);
+        if (aout) {
+            uint16_t len = *(const uint16_t*)sp;
+            size_t k = 0;
+            for (; k < len && k + 1 < asz; k++) {
+                uint16_t c = *(const uint16_t*)(sp + 2 + 2 * k);
+                aout[k] = (c < 128) ? (char)c : '?';
+            }
+            aout[k] = 0;
+        }
+    } else {
+        *wout = (const wchar_t*)(uintptr_t)nm; /* IS_INTRESOURCE */
+        if (aout) snprintf(aout, asz, "#%u", (unsigned)nm);
+    }
+}
 __attribute__((ms_abi)) int mw_EnumResourceNamesW(void* hmod, const wchar_t* type, void* cb, long param) {
-    (void)hmod; (void)type; (void)cb; (void)param;
-    return 0; /* enumeration unsupported — honest */
+    typedef int (*MwEnumNameCb)(void*, const void*, void*, long);
+    const uint8_t* dir; uint16_t count;
+    if (!w3_res_locate_dir(hmod, NULL, NULL, (const char*)type, (const wchar_t*)type, 1, &dir, &count))
+        return 0;
+    MwEnumNameCb f = (MwEnumNameCb)cb;
+    const uint8_t* base = mw_res_pe_base(hmod);
+    for (uint16_t i = 0; i < count; i++) {
+        uint32_t nm = *(const uint32_t*)(dir + 16 + i * 8);
+        const wchar_t* name;
+        res_entry_to_names(base, nm, &name, NULL, 0);
+        if (!mw_call_cb4(f, (uintptr_t)hmod, (uintptr_t)type, (uintptr_t)name, param)) break;
+    }
+    return 1;
 }
 
 
@@ -27727,6 +27806,15 @@ static long long mw_call_cb2(void* proc, uintptr_t a0, intptr_t a1) {
     typedef long long (__attribute__((ms_abi)) *cb_t)(uintptr_t, intptr_t);
     return ((cb_t)proc)(a0, a1);
 }
+static long long mw_call_cb3(void* proc, uintptr_t a0, uintptr_t a1, intptr_t a2) {
+    if (!proc) return 0;
+    if (g_cpu32_active) {
+        uint32_t args[3] = { a0, a1, (uint32_t)a2 };
+        return (int)(int32_t)cpu32_call((uint32_t)(uintptr_t)proc, 3, args);
+    }
+    typedef long long (__attribute__((ms_abi)) *cb3_t)(uintptr_t, uintptr_t, intptr_t);
+    return ((cb3_t)proc)(a0, a1, a2);
+}
 static long long mw_call_cb4(void* proc, uintptr_t a0, uintptr_t a1, uintptr_t a2, intptr_t a3) {
     if (!proc) return 0;
     if (g_cpu32_active) {
@@ -27738,6 +27826,16 @@ static long long mw_call_cb4(void* proc, uintptr_t a0, uintptr_t a1, uintptr_t a
      * 4-arg guest callbacks (wndprocs, dialog procs, enum procs). */
     typedef long long (__attribute__((ms_abi)) *cb_t)(uintptr_t, uintptr_t, uintptr_t, intptr_t);
     return ((cb_t)proc)(a0, a1, a2, a3);
+}
+static long long mw_call_cb5(void* proc, uintptr_t a0, uintptr_t a1, uintptr_t a2, uintptr_t a3, intptr_t a4) {
+    if (!proc) return 0;
+    if (g_cpu32_active) {
+        uint32_t args[5] = { a0, a1, (uint32_t)a2, (uint32_t)a3, (uint32_t)a4 };
+        return (int)(int32_t)cpu32_call((uint32_t)(uintptr_t)proc, 5, args);
+    }
+    /* SW-1384 discipline: ms_abi trampoline — see mw_call_cb2. */
+    typedef long long (__attribute__((ms_abi)) *cb5_t)(uintptr_t, uintptr_t, uintptr_t, uintptr_t, intptr_t);
+    return ((cb5_t)proc)(a0, a1, a2, a3, a4);
 }
 /* M148: LIVE dialog model — the old mw_dialog_run sent a CANNED
  * WM_COMMAND(IDOK) right after WM_INITDIALOG, so real dialogs never
@@ -40002,12 +40100,34 @@ __attribute__((ms_abi)) int mw_EnumWindows(void* cb, intptr_t lp) {
     return r ? 1 : 0;
 }
 __attribute__((ms_abi)) int mw_EnumResourceNamesA(void* hmod, const void* type, void* cb, intptr_t lp) {
-    (void)hmod; (void)type; (void)cb; (void)lp;
-    return 0; /* FALSE: enumeration done (no resources exposed) */
+    typedef int (*MwEnumNameCbA)(void*, const void*, void*, intptr_t);
+    const uint8_t* dir; uint16_t count;
+    if (!w3_res_locate_dir(hmod, NULL, NULL, (const char*)type, (const wchar_t*)type, 1, &dir, &count))
+        return 0;
+    MwEnumNameCbA f = (MwEnumNameCbA)cb;
+    const uint8_t* base = mw_res_pe_base(hmod);
+    for (uint16_t i = 0; i < count; i++) {
+        uint32_t nm = *(const uint32_t*)(dir + 16 + i * 8);
+        const wchar_t* w; char a[64];
+        res_entry_to_names(base, nm, &w, a, sizeof(a));
+        if (!mw_call_cb4(f, (uintptr_t)hmod, (uintptr_t)type, (uintptr_t)a, lp)) break;
+    }
+    return 1;
 }
 __attribute__((ms_abi)) int mw_EnumResourceTypesW(void* hmod, void* cb, intptr_t lp) {
-    (void)hmod; (void)cb; (void)lp;
-    return 0;
+    typedef int (*MwEnumTypeCb)(void*, const void*, intptr_t);
+    const uint8_t* dir; uint16_t count;
+    if (!w3_res_locate_dir(hmod, NULL, NULL, NULL, NULL, 0, &dir, &count)) return 0;
+    MwEnumTypeCb f = (MwEnumTypeCb)cb;
+    const uint8_t* base = mw_res_pe_base(hmod);
+    for (uint16_t i = 0; i < count; i++) {
+        uint32_t nm = *(const uint32_t*)(dir + 16 + i * 8);
+        const wchar_t* t; char a[64];
+        res_entry_to_names(base, nm, &t, a, sizeof(a));
+        (void)a;
+        if (!mw_call_cb3(f, (uintptr_t)hmod, (uintptr_t)t, lp)) break;
+    }
+    return 1;
 }
 __attribute__((ms_abi)) int mw_PostThreadMessageA(uint32_t tid, uint32_t msg, uintptr_t wp, intptr_t lp) {
     /* SW-1205: real per-thread queues. Unknown tid = honest failure
@@ -44100,8 +44220,20 @@ __attribute__((ms_abi)) void* mw_FindExecutableW(const uint16_t* file, uint16_t*
 }
 __attribute__((ms_abi)) int mw_EnumResourceLanguagesW(void* hmod, const uint16_t* type,
         const uint16_t* name, void* cb, intptr_t param) {
-    (void)hmod; (void)type; (void)name; (void)cb; (void)param;
-    return 0; /* no language enumeration — honest */
+    /* M159 KE-14: one callback per LANGUAGE-level entry with its LANGID
+     * (m159_langtest S[P5]; language entries are ID-only). */
+    typedef int (*MwEnumLangCb)(void*, const uint16_t*, const uint16_t*, uint16_t, intptr_t);
+    const uint8_t* dir; uint16_t count;
+    if (!w3_res_locate_dir(hmod, NULL, (const wchar_t*)name, NULL, (const wchar_t*)type, 2, &dir, &count))
+        return 0;
+    MwEnumLangCb f = (MwEnumLangCb)cb;
+    for (uint16_t i = 0; i < count; i++) {
+        uint32_t nm = *(const uint32_t*)(dir + 16 + i * 8);
+        uint16_t lang = (nm & 0x80000000u) ? 0u : (uint16_t)(nm & 0xFFFFu);
+        MW_TRACE("[RES] EnumResourceLanguagesW: lang=%#06x", lang);
+        if (!mw_call_cb5(f, (uintptr_t)hmod, (uintptr_t)type, (uintptr_t)name, lang, param)) break;
+    }
+    return 1;
 }
 __attribute__((ms_abi)) void* mw_BeginUpdateResourceW(const uint16_t* file, int del) {
     (void)file; (void)del;
