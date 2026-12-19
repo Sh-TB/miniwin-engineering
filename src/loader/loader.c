@@ -16051,6 +16051,13 @@ __attribute__((ms_abi)) int mw_WaitOnAddress_stub(void) { return 0; }
  * LoadResource/LockResource resolve it to the data VA; SizeofResource reads
  * its Size field. */
 static uint8_t* g_res_dir_base = NULL; /* section base of the last resource walk (SW-801d) */
+/* M159 KE-13: language-level miss flag for the LAST w3_res_find call — the
+ * wrappers turn it into ERROR_RESOURCE_LANG_NOT_FOUND (1815) instead of the
+ * generic ERROR_RESOURCE_NAME_NOT_FOUND (1814). wine returns 1815 whenever
+ * type+name exist but the requested language does not (m159_langtest S11).
+ * Single-guest-world assumption: the flag is read by the FindResource*
+ * wrapper immediately after the call it describes. */
+static int g_res_lang_miss = 0;
 /* SW-1277 (SWEEP-056): per-module resource resolution. The v1 walk hardcoded
  * g_image_base (the main EXE) for EVERY module: cards.dll!cdtInit does
  * LoadBitmapA(hinst_cards, 53/67/68) and sol.exe's RT_BITMAP dir has only 8
@@ -16148,6 +16155,7 @@ static int w3_res_cmp_name(const uint8_t* dir_base, uint32_t name_off, const cha
 }
 
 static void* w3_res_find(void* hmod, const char* aname, const wchar_t* wname, const char* atype, const wchar_t* wtype, uint16_t lang) {
+    g_res_lang_miss = 0;
     if (!mw_main_image_base()) return NULL; /* SW-1475: active world (x64 native OR x86 interpreter) */
     /* SWEEP-035 FIX: atype may be IS_INTRESOURCE — the old %s here crashed
      * strlen((char*)0x10) on the VERSIONINFO title path (si_addr=0x10) */
@@ -16203,18 +16211,29 @@ static void* w3_res_find(void* hmod, const char* aname, const wchar_t* wname, co
          * appends MAKELANGID(LANG_ENGLISH, SUBLANG_DEFAULT)); only after all
          * of those miss does it return the first entry (find_first_entry). */
         if (depth == 2) {
-            uint16_t ul = (uint16_t)mw_GetUserDefaultLangID();
-            uint16_t prefs[5]; int np = 0;
-            if (lang) prefs[np++] = lang;              /* exact request first */
-            prefs[np++] = 0x0000u;                     /* LANG_NEUTRAL */
-            prefs[np++] = ul;                          /* user default LANGID */
-            prefs[np++] = (uint16_t)(ul & 0x3FFu);     /* PRIMARYLANGID */
-            prefs[np++] = 0x0409u;                     /* en-US terminal */
-            const uint8_t* first = NULL;
+            /* M159 KE-13 (m159_langtest matrix vs wine12): the M158 list
+             * conflated the two NT request classes. wine's
+             * locale.c get_resource_lcids builds DIFFERENT lists per class:
+             *  - explicit language (FindResourceEx lang != 0):
+             *        [locale-idx list for that lang (its exact LANGID first),
+             *         LANG_NEUTRAL] — NO user-default, NO primary, NO en-US
+             *        terminal, and NO first-entry fallback; on full miss the
+             *        loader returns STATUS_RESOURCE_LANG_NOT_FOUND -> the
+             *        caller surfaces ERROR_RESOURCE_LANG_NOT_FOUND (1815).
+             *    (Observed wine12: FindResourceExW(0x0809) over a block that
+             *     holds {0x0809,0x0409} returns the 0x0809 variant; over
+             *     {0x0407} only it fails 1815 — M158 wrongly fell through to
+             *     the user default / first entry.)
+             *  - neutral request (FindResource/LoadString/LoadMenu):
+             *        [LANG_NEUTRAL, thread UI, process UI, user UI, system UI,
+             *         MAKELANGID(LANG_ENGLISH, SUBLANG_DEFAULT)] and only this
+             *        class falls back to the first entry (find_first_entry). */
+            uint16_t prefs[2]; int np = 0;
+            if (lang) prefs[np++] = lang;              /* explicit: exact only */
+            prefs[np++] = 0x0000u;                     /* both classes: neutral */
             for (uint16_t i = 0; i < count; i++) {
                 uint32_t nm = *(const uint32_t*)(entries + i * 8);
                 uint32_t of = *(const uint32_t*)(entries + i * 8 + 4);
-                if (i == 0 && !(of & 0x80000000u)) first = base + of;
                 if (nm & 0x80000000u) continue;
                 for (int p = 0; p < np; p++)
                     if ((uint16_t)nm == prefs[p]) {
@@ -16222,11 +16241,33 @@ static void* w3_res_find(void* hmod, const char* aname, const wchar_t* wname, co
                         return (void*)(base + of);
                     }
             }
-            if (first) {
-                MW_TRACE("[RES] lang level: no preferred lang -> first entry fallback");
-                return (void*)first;
+            if (!lang) {
+                /* neutral request: wine's wider UI-language list, approximated
+                 * by the engine defaults (GetUserDefaultLangID = engine locale
+                 * default), then the en-US terminal entry (locale.c:414), then
+                 * the first entry (find_first_entry — neutral class ONLY). */
+                uint16_t ul = (uint16_t)mw_GetUserDefaultLangID();
+                uint16_t nprefs[3] = { ul, (uint16_t)(ul & 0x3FFu), 0x0409u };
+                const uint8_t* first = NULL;
+                for (uint16_t i = 0; i < count; i++) {
+                    uint32_t nm = *(const uint32_t*)(entries + i * 8);
+                    uint32_t of = *(const uint32_t*)(entries + i * 8 + 4);
+                    if (i == 0 && !(of & 0x80000000u)) first = base + of;
+                    if (nm & 0x80000000u) continue;
+                    for (int p = 0; p < 3; p++)
+                        if ((uint16_t)nm == nprefs[p]) {
+                            MW_TRACE("[RES] lang level: neutral class chose lang=%#06x (rank %d)", nm, p);
+                            return (void*)(base + of);
+                        }
+                }
+                if (first) {
+                    MW_TRACE("[RES] lang level: no preferred lang -> first entry fallback");
+                    return (void*)first;
+                }
+            } else {
+                g_res_lang_miss = 1; /* explicit request, language not found */
             }
-            MW_TRACE("[RES] lang level: empty language dir -> miss");
+            MW_TRACE("[RES] lang level: %s miss", lang ? "LANGUAGE (1815)" : "lang (neutral class)");
             return NULL;
         }
         const uint8_t* next = NULL;
@@ -16287,11 +16328,12 @@ __attribute__((ms_abi)) void* mw_FindResourceA(void* hmod, const char* name, con
         MW_TRACE("FindResourceA(type=%s, name=%s)", type ? type : "?", name ? name : "?");
     void* r = w3_res_find(hmod, name, NULL, type, NULL, 0);
     if (!r) {
-        mw_SetLastError(1814); /* ERROR_RESOURCE_NAME_NOT_FOUND */
+        int ecode = g_res_lang_miss ? 1815 : 1814; /* KE-13: 1815 = LANG_NOT_FOUND */
+        mw_SetLastError(ecode);
         char what[150];
-        snprintf(what, sizeof(what), "type=%s name=%s hmod=%p",
-                 type ? type : "?", name ? name : "?", hmod);
-        mw_diag_miss_res(what, 1814);
+        snprintf(what, sizeof(what), "type=%s name=%s hmod=%p langmiss=%d",
+                 type ? type : "?", name ? name : "?", hmod, g_res_lang_miss);
+        mw_diag_miss_res(what, ecode);
     }
     return r;
 }
@@ -16330,7 +16372,7 @@ __attribute__((ms_abi)) void* mw_FindResourceExW(void* hmod, const wchar_t* type
      * language parameter selects the specific resource language). */
     void* r = w3_res_find(hmod, NULL, name, NULL, type, lang);
     if (!r) {
-        mw_SetLastError(1814);
+        mw_SetLastError(g_res_lang_miss ? 1815 : 1814); /* KE-13: 1815 = LANG_NOT_FOUND */
         char wname[80]; size_t wi = 0;
         /* SW-1693: same IS_INTRESOURCE guard as FindResourceW — FindResourceExW
          * receives MAKEINTRESOURCE ids equally often (Wine tests/resource.c). */
