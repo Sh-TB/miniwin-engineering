@@ -1286,6 +1286,43 @@ static int mw_is_pseudo_module(const void* m) {
     return (int)((v - MW_PSEUDO_BASE) / MW_PSEUDO_STRIDE) <= mw_pseudo_slot_count();
 }
 
+/* M154: export-thunk arena inside each pseudo-module image. Sysinternals
+ * tools validate that a probed export pointer lives INSIDE the module image:
+ * RAMMap's OS gate resolved kernel32!SetSystemFileCacheSize and
+ * ntdll!NtSetSystemInformation (after the M154 dispatch entries) yet the
+ * "requires Windows Vista" box still fired while our pointers pointed into
+ * the HOST .text (0x20xxxxx), far outside the 0xDEA00000 module space.
+ * Each pseudo slot gets one executable page at +0x8000 holding 12-byte
+ * `mov rax,imm64; jmp rax` thunks; GetProcAddress returns the thunk address
+ * so the pointer is in-image and calling it lands in the real implementation. */
+#define MW_PSEUDO_ARENA_OFF 0x8000u
+#define MW_PSEUDO_STUB_SZ   12u
+#define MW_PSEUDO_STUB_MAX  512u
+
+static uint32_t g_stub_used[128]; /* per-slot next stub offset, bytes */
+
+static void* mw_pseudo_export_stub(void* module, void* fn) {
+    uintptr_t m = (uintptr_t)module;
+    if (!fn) return NULL;
+    if (!mw_is_pseudo_module(module) || (m - MW_PSEUDO_BASE) % MW_PSEUDO_STRIDE) return fn;
+    int slot = (int)((m - MW_PSEUDO_BASE) / MW_PSEUDO_STRIDE);
+    if (slot < 0 || slot >= (int)(sizeof(g_stub_used) / sizeof(g_stub_used[0]))) return fn;
+    uint32_t off = g_stub_used[slot];
+    if (off >= MW_PSEUDO_STUB_MAX * MW_PSEUDO_STUB_SZ) return fn; /* arena full */
+    uint8_t* page = (uint8_t*)(m + MW_PSEUDO_ARENA_OFF);
+    if (mprotect((void*)page, 0x1000u, PROT_READ | PROT_WRITE) != 0) return fn;
+    uint64_t tgt = (uint64_t)(uintptr_t)fn;
+    uint8_t* s = page + off;
+    s[0] = 0x48; s[1] = 0xB8;                     /* mov rax, imm64  */
+    memcpy(s + 2, &tgt, 8);
+    s[10] = 0xFF; s[11] = 0xE0;                   /* jmp rax         */
+    g_stub_used[slot] = off + MW_PSEUDO_STUB_SZ;
+    if (mprotect((void*)page, 0x1000u, PROT_READ | PROT_EXEC) != 0) return fn;
+    MW_TRACE("export-thunk: %s slot %d stub %u -> fn %p", "pseudo", slot,
+             (unsigned)(off / MW_PSEUDO_STUB_SZ), fn);
+    return (void*)(uintptr_t)(m + MW_PSEUDO_ARENA_OFF + off);
+}
+
 __attribute__((ms_abi)) void* mw_GetProcAddress(void* module, const char* name) {
     /* SW-509 v1: real DLL images FIRST (module == mapped base) — both the
      * ordinal (MAKEINTRESOURCE) and named forms resolve from the image's
@@ -1322,11 +1359,11 @@ __attribute__((ms_abi)) void* mw_GetProcAddress(void* module, const char* name) 
             const char* fn = mw_uxtheme_ord_lookup((uint16_t)(uintptr_t)name);
             if (fn && g_resolve_proc_fn) {
                 void* r = g_resolve_proc_fn(module, fn);
-                if (r) return r;
+                if (r) return mw_pseudo_export_stub(module, r);
             }
         }
         if (mw_is_pseudo_module((const void*)m))
-            return (void*)&mw_winapi_optional_stub; /* known system module */
+            return mw_pseudo_export_stub(module, (void*)&mw_winapi_optional_stub); /* known system module */
         return NULL; /* our image: ordinal-only exports unsupported (honest) */
     }
     MW_TRACE("GetProcAddress(module=%p, name=%s)", module, name ? name : "NULL");
@@ -1335,7 +1372,7 @@ __attribute__((ms_abi)) void* mw_GetProcAddress(void* module, const char* name) 
      * Uses global function pointer set after table definitions (see resolve_proc_init). */
     if (g_resolve_proc_fn) {
         void* r = g_resolve_proc_fn(module, name);
-        if (r) return r;
+        if (r) return mw_is_pseudo_module(module) ? mw_pseudo_export_stub(module, r) : r;
         uintptr_t m = (uintptr_t)module;
         /* SWEEP-002 fix: the known[] pseudo-handle space is 0xdead0001+
          * (bounded by the table size), NOT just 3 slots — winmm.dll is
@@ -1348,13 +1385,13 @@ __attribute__((ms_abi)) void* mw_GetProcAddress(void* module, const char* name) 
              * stub left the struct zeroed = comctl 0.0. */
             if (name && strcmp(name, "DllGetVersion") == 0) {
                 MW_TRACE("  -> DllGetVersion (Win10 6.10 model)");
-                return (void*)&mw_DllGetVersion;
+                return mw_pseudo_export_stub(module, (void*)&mw_DllGetVersion);
             }
             /* SW-1102f: the anonymous-stub fallback was INVISIBLE in traces —
              * procexp64's I_QueryTagInformation resolved here silently and its
              * rc=0 contract mismatch stayed unexplained for rounds. */
             MW_TRACE("  -> optional-stub fallback (not in dispatch table)");
-            return (void*)&mw_winapi_optional_stub;
+            return mw_pseudo_export_stub(module, (void*)&mw_winapi_optional_stub);
         }
     }
     return NULL;
@@ -10428,6 +10465,25 @@ __attribute__((ms_abi)) int mw_SetProcessWorkingSetSize(void* h, size_t min_ws, 
     /* flat memory model: accept -1/-1 trim and any bounds */
     (void)h; (void)min_ws; (void)max_ws;
     return 1;
+}
+/* M154: RAMMap's OS gate probes the Vista+ system-cache exports by
+ * GetProcAddress before doing anything else (trace: kernel32!SetSystemFileCacheSize
+ * -> NULL -> "requires Vista" box; wine exports both -> driver box instead).
+ * Real semantics: both require SeIncreaseQuotaPrivilege; unprivileged callers
+ * get ACCESS_DENIED. The container model has no tunable file cache, so the
+ * set path denies like unprivileged Windows while the export still exists. */
+__attribute__((ms_abi)) int mw_SetSystemFileCacheSize(uint32_t min_kb, uint32_t max_kb, uint32_t flags) {
+    (void)min_kb; (void)max_kb; (void)flags;
+    mw_SetLastError(5); /* ERROR_ACCESS_DENIED */
+    return 0;
+}
+__attribute__((ms_abi)) int mw_GetSystemFileCacheSize(uint32_t* min_kb, uint32_t* max_kb, uint32_t* flags) {
+    /* honest container defaults: no separate tunable cache; report 0 */
+    if (min_kb) *min_kb = 0;
+    if (max_kb) *max_kb = 0;
+    if (flags) *flags = 0;
+    mw_SetLastError(5);
+    return 0;
 }
 __attribute__((ms_abi)) int mw_VirtualLock(void* addr, size_t size) {
     (void)addr; (void)size; return 1; /* pages stay resident anyway */
@@ -31034,6 +31090,16 @@ __attribute__((ms_abi)) void* mw_InterlockedPopEntrySList(void* head) {
 #define NTSTATUS_ACCESS_DENIED        0xC0000022u
 #define NTSTATUS_OBJECT_NAME_NOT_FOUND 0xC0000034u
 #define NTSTATUS_INFO_LENGTH_CONFLICT_LOCAL 0xC0000023u
+/* M154: RAMMap probes ntdll!NtSetSystemInformation by GetProcAddress in the
+ * same gate chain as kernel32!SetSystemFileCacheSize. Typed honest behavior:
+ * the system-information SET classes need SeIncreaseQuotaPrivilege / a real
+ * kernel; the container model answers STATUS_NOT_IMPLEMENTED for every class
+ * (wine's stub answers the same) while the export exists for the probe. */
+__attribute__((ms_abi)) uint32_t mw_NtSetSystemInformation(uint32_t cls, void* buf, uint32_t len) {
+    (void)cls; (void)buf; (void)len;
+    MW_TRACE("NtSetSystemInformation(cls=%u) -> STATUS_NOT_IMPLEMENTED", cls);
+    return 0xC0000002u;
+}
 __attribute__((ms_abi)) uint32_t mw_NtQuerySystemInformation(uint32_t cls, void* buf,
         uint32_t len, uint32_t* retlen) {
     if (cls == 0) { /* SystemBasicInformation (56 bytes x64) */
@@ -46604,6 +46670,8 @@ static ImportEntry g_import_table[] = {
     ENTRY("KERNEL32.DLL", "GetNumaNodeProcessorMask",           mw_GetNumaNodeProcessorMask),
     ENTRY("KERNEL32.DLL", "GetProcessWorkingSetSize",           mw_GetProcessWorkingSetSize),
     ENTRY("KERNEL32.DLL", "SetProcessWorkingSetSize",           mw_SetProcessWorkingSetSize),
+    ENTRY("KERNEL32.DLL", "SetSystemFileCacheSize",             mw_SetSystemFileCacheSize), /* M154 RAMMap gate */
+    ENTRY("KERNEL32.DLL", "GetSystemFileCacheSize",             mw_GetSystemFileCacheSize), /* M154 RAMMap gate */
     ENTRY("KERNEL32.DLL", "VirtualLock",                        mw_VirtualLock),
     ENTRY("KERNEL32.DLL", "VirtualUnlock",                      mw_VirtualUnlock),
     ENTRY("KERNEL32.DLL", "IsProcessorFeaturePresent", mw_IsProcessorFeaturePresent),
@@ -47848,6 +47916,7 @@ ENTRY("msvcrt.dll", "wctype", mw_wctype),
     ENTRY("ntdll.dll", "RtlGetNtVersionNumbers",                mw_RtlGetNtVersionNumbers), /* SW-1227 */
     ENTRY("ntdll.dll", "PowerRegisterSuspendResumeNotification", mw_PowerRegisterSuspendResumeNotification), /* SW-1227 */
     ENTRY("ntdll.dll", "NtQuerySystemInformation",              mw_NtQuerySystemInformation), /* SWEEP-013 */
+    ENTRY("ntdll.dll", "NtSetSystemInformation",                mw_NtSetSystemInformation), /* M154 RAMMap gate */
     ENTRY("ntdll.dll", "NtOpenSymbolicLinkObject",              mw_NtOpenSymbolicLinkObject), /* SWEEP-013 */
     ENTRY("ntdll.dll", "NtQuerySymbolicLinkObject",             mw_NtQuerySymbolicLinkObject), /* SWEEP-013 */
     ENTRY("ntdll.dll", "NtOpenDirectoryObject",                 mw_NtOpenDirectoryObject), /* SWEEP-013 */
@@ -52567,6 +52636,9 @@ static const struct { const char* n; uint32_t b; } g_api32_arity[] = {
     { "NtQueryInformationThread", 20 },
     { "NtQueryObject", 20 },
     { "NtQuerySystemInformation", 16 },
+    { "NtSetSystemInformation", 12 },
+    { "SetSystemFileCacheSize", 12 },
+    { "GetSystemFileCacheSize", 12 },
     { "RtlGetVersion", 4 },
     { "RtlNtStatusToDosError", 4 },
     { "CLSIDFromString", 8 },
