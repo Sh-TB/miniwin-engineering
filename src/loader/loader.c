@@ -1431,9 +1431,15 @@ static void* mw_known_dll_handle(const char* low) {
  * died at RIP=0 when our import table left kernel32!ResolveDelayLoadedAPI
  * unresolved (the STUB returned 0 and the CRT called the NULL). */
 #pragma pack(push,1)
-typedef struct { uint32_t DllNameRVA, ModuleHandleRVA, ImportAddressTableRVA,
+/* M157 KE-07b fix: the real IMAGE_DELAYLOAD_DESCRIPTOR (winnt.h, wine
+ * LdrResolveDelayLoadedAPI) starts with grAttrs, THEN szName — the old
+ * layout here began at DllNameRVA, shifting every field by one DWORD and
+ * reading grAttrs as the name RVA (trace showed dllname = the 'Z' of the
+ * MZ header at img+1). */
+typedef struct { uint32_t grAttrs;
+                 uint32_t DllNameRVA, ModuleHandleRVA, ImportAddressTableRVA,
                  ImportNameTableRVA, BoundIATRVA, UnloadInfoRVA;
-                 uint32_t dwAttributes; } MwDelayloadDesc;
+                 uint32_t dwTimeStamp; } MwDelayloadDesc;
 #pragma pack(pop)
 __attribute__((ms_abi)) void* mw_ResolveDelayLoadedAPI(void* base, const MwDelayloadDesc* desc,
         void* dllhook, void* syshook, void* addr, uint32_t flags) {
@@ -1445,7 +1451,18 @@ __attribute__((ms_abi)) void* mw_ResolveDelayLoadedAPI(void* base, const MwDelay
     const uint64_t* pINT = (const uint64_t*)(img + desc->ImportNameTableRVA);
     const char* dllname = (const char*)(img + desc->DllNameRVA);
     long idx = (long)((void**)addr - pIAT);
-    if (idx < 0 || idx > 4096) return NULL;
+    /* M157 KE-07c: mingw-w64 stubs deliberately pass &slot addresses BELOW
+     * desc->pIAT (negative index — e.g. wine12 regedit: addr=0x125b0,
+     * pIAT=0x12608, idx=-11, and pIAT[-11] IS the slot the caller jumps
+     * through). Wine's LdrResolveDelayLoadedAPI has NO range check: it
+     * computes id = addr - pIAT and reads pINT[id]. The old idx<0 bail
+     * returned NULL -> guest jumped through it -> RIP=0. */
+    if (idx < -4096 || idx > 4096) {
+        MW_TRACE("ResolveDelayLoadedAPI(idx bail): desc@%p gr=%u dll=%#x phmod=%#x pIAT=%#x pINT=%#x addr=%p idx=%ld",
+                 (void*)desc, desc->grAttrs, desc->DllNameRVA, desc->ModuleHandleRVA,
+                 desc->ImportAddressTableRVA, desc->ImportNameTableRVA, addr, idx);
+        return NULL;
+    }
     char low[64]; size_t i = 0;
     for (; dllname[i] && i < sizeof(low) - 1; i++)
         low[i] = (dllname[i] >= 'A' && dllname[i] <= 'Z') ? (char)(dllname[i] + 32) : dllname[i];
@@ -1460,7 +1477,10 @@ __attribute__((ms_abi)) void* mw_ResolveDelayLoadedAPI(void* base, const MwDelay
         return NULL;
     }
     const uint16_t* hname = (const uint16_t*)(img + (uint32_t)(ord & 0xffffffffu));
-    const char* fname = (const char*)(hname + 2); /* skip Hint */
+    /* M157 KE-07d: IMAGE_IMPORT_BY_NAME = { WORD Hint; CHAR Name[]; } — the
+     * hint is 2 BYTES; (uint16_t*)hname + 2 skipped 4 bytes and corrupted
+     * every name ("InitCommonControls" -> "itCommonControls"). */
+    const char* fname = (const char*)hname + 2; /* skip Hint */
     if (mod && g_resolve_proc_fn) {
         fn = g_resolve_proc_fn(mod, fname);
         if (fn) fn = mw_pseudo_export_stub(mod, fn); /* in-image pointer, M154 */
@@ -20736,8 +20756,19 @@ static int mw_commonctl_msg(int s, uint32_t msg, uintptr_t wp, long long lp, lon
             g_tree_sel[s] = (uintptr_t)lp;
             *out = 1; return 1;
         }
-        case 0x1102u: /* TVM_EXPAND: children not fetched; expanded = success */
-            *out = 1; return 1;
+        case 0x1102u: { /* TVM_EXPAND: hItem rides in LPARAM directly
+                             (TreeView_Expand macro), NOT via pointer.
+                             Real comctl32 stores TVIS_EXPANDED (wine
+                             dlls/comctl32/treeview.c TREEVIEW_Expand);
+                             the +/− glyph painter reads the same bit. */
+            *out = 1;
+            MwTvState* tv = mw_tv_state(s);
+            uintptr_t th = (uintptr_t)lp;
+            uint32_t ti = (uint32_t)(th & 0xFFFFu);
+            if (tv && (th & 0xFFFF0000u) == MW_TREE_BASE && ti >= 1 && ti <= MW_TV_MAX)
+                tv->state[ti - 1] |= 0x20u; /* TVIS_EXPANDED */
+            return 1;
+        }
         /* ---- SWEEP-022 SW-931..935 additions ---- */
         case 0x1104u: { /* TVM_GETITEMRECT: hItem pre-placed in rect.left */
             *out = 0;
@@ -22287,6 +22318,18 @@ __attribute__((ms_abi)) void* mw_CreateWindowExW(uint32_t exstyle, const void* c
     g_cw32_last.parent = (uint32_t)(uintptr_t)parent; g_cw32_last.menu = (uint32_t)(uintptr_t)menu;
     g_cw32_last.inst = (uint32_t)(uintptr_t)inst; g_cw32_last.param = (uint32_t)(uintptr_t)param;
     g_cw32_last.x = x; g_cw32_last.y = y; g_cw32_last.w = w; g_cw32_last.h = h;
+    /* M157 KE-08b: wine dlls/win32u/window.c fix_cs_coordinates — for
+     * WS_CHILD/WS_POPUP creations CW_USEDEFAULT is NOT a size request:
+     * default x,y -> 0 and default cx,cy -> 0. wine12's own regedit creates
+     * its child pane with CW_USEDEFAULT four times (framewnd.c WM_CREATE);
+     * the raw INT_MIN values previously reached mw_child_set_rect and minted
+     * a 1x1 control, so the tree/list panes were invisible. The app then
+     * lays the pane out itself via frame WM_SIZE -> MoveWindow. */
+    if (style & (0x40000000u /*WS_CHILD*/ | 0x80000000u /*WS_POPUP*/)) {
+        if (x == (int)0x80000000 || x == 0x8000) { x = 0; y = 0; }
+        if (w == (int)0x80000000 || w == 0x8000) { w = 0; h = 0; }
+        if (h == (int)0x80000000 || h == 0x8000) h = 0;
+    }
     int sc = mw_sysclass_w(cls);
     /* SW-1207: comctl32 tooltips_class32 window object. Before this, a
      * tooltip call (popup parent=NULL OR owned) fell into the main-window
@@ -23609,6 +23652,41 @@ static void mw_engine_paint_children(void* hwnd) {
             mwb_fill(&g_surf, x, y + h - 2, w, 2, 0x808080);
             mwb_fill(&g_surf, x + w - 2, y, 2, h, 0x808080);
             mw_ctl_text(x + 5, y + 4, w - 10, i, 0x000000);
+        } else if (!strcmp(g_child[i].cls, "SysTreeView32")) {
+            /* M157 KE-08c: tree content painting — the node model existed
+             * since SW-978 (TVM_INSERTITEMA/W with real handles) but nothing
+             * painted it, so wine12's own regedit (root + 6 hives inserted,
+             * trace-proven 7x insert -> node handles) rendered an empty box.
+             * Wine dlls/comctl32/treeview.c TREEVIEW_DrawItem contract:
+             * 16px rows, 14px indent per parent level, expanded '-/+' glyph,
+             * item text; selected row highlights. */
+            MwTvState* tv = mw_tv_state(i);
+            mwb_fill(&g_surf, x, y, w, h, 0xFFFFFF);
+            mwb_fill(&g_surf, x, y, w, 2, 0x808080);
+            mwb_fill(&g_surf, x, y, 2, h, 0x808080);
+            mwb_fill(&g_surf, x + w - 2, y, 2, h, 0x808080);
+            mwb_fill(&g_surf, x, y + h - 2, w, 2, 0x808080);
+            if (tv) {
+                int rowh = 16, iy = y + 3;
+                for (uint32_t n = 0;
+                     n < g_tree_items[i] && n < MW_TV_MAX && iy + rowh <= y + h - 2;
+                     n++, iy += rowh) {
+                    int depth = 0;
+                    uint16_t p = tv->parent[n];
+                    while (p && depth < 12) { depth++; p = tv->parent[p - 1]; }
+                    int ix = x + 4 + depth * 14;
+                    uint8_t sel = (g_tree_sel[i] == (MW_TREE_BASE | (uintptr_t)(n + 1)));
+                    if (sel) mwb_fill(&g_surf, x + 2, iy, w - 4, rowh, 0x316AC5);
+                    char lbl[MW_TV_TEXTN * 3 + 8];
+                    lbl[0] = (tv->state[n] & 0x20u) ? '-' : '+';
+                    lbl[1] = ' '; lbl[2] = 0;
+                    w3_w16_to_utf8z(tv->text[n], lbl + 2, sizeof(lbl) - 3);
+                    uint32_t tc = sel ? 0xFFFFFF : 0x000000;
+                    if (mw_ft_ready()) mw_ft_text_at(&g_surf, ix, iy + 1, lbl,
+                                                     tc, 0, 12);
+                    else mwb_text8(&g_surf, ix, iy + 2, lbl, tc, 1);
+                }
+            }
         } else if (!strcmp(g_child[i].cls, "SysListView32")) {
             /* SW-1625: CONTROL CONTENT PAINTING — the item store existed
              * since SW-976 but nothing painted it (disk2vhd64's license
@@ -23623,13 +23701,11 @@ static void mw_engine_paint_children(void* hwnd) {
                 mwb_fill(&g_surf, x + 2, y + 2, w - 4, 17, 0xE0E0E0);
                 int cx = x + 4;
                 for (uint32_t c = 0; c < lv->cols && c < MW_LV_MAXCOL; c++) {
+                    /* M157 KE-09: full-Unicode column titles — the ASCII mask
+                     * turned wine12 regedit's Arabic headers into '?????';
+                     * same UTF-16→UTF-8 path as the KE-02 menu band. */
                     char hdr[48];
-                    int hn = 0;
-                    for (; hn < 40 && lv->coltxt[c][hn]; hn++) {
-                        uint16_t ch = lv->coltxt[c][hn];
-                        hdr[hn] = (ch >= 0x20 && ch < 0x7F) ? (char)ch : '?';
-                    }
-                    hdr[hn] = 0;
+                    w3_w16_to_utf8z(lv->coltxt[c], hdr, sizeof(hdr));
                     int cw = (lv->colw[c] > 0) ? lv->colw[c] : 90;
                     if (c) mwb_fill(&g_surf, cx, y + 2, 1, 16, 0xB0B0B0);
                     if (mw_ft_ready()) mw_ft_text_at(&g_surf, cx + 3, y + 4, hdr,
@@ -23737,12 +23813,9 @@ static void mw_engine_paint_children(void* hwnd) {
             {
                 int cx = x + 4;
                 for (int c = 0; c < g_child[i].hdr_cols && c < 16; c++) {
-                    char hdr[44]; int hn = 0;
-                    for (; hn < 40 && g_child[i].hdr_txt[c][hn]; hn++) {
-                        uint16_t ch = g_child[i].hdr_txt[c][hn];
-                        hdr[hn] = (ch >= 0x20 && ch < 0x7F) ? (char)ch : '?';
-                    }
-                    hdr[hn] = 0;
+                    /* M157 KE-09: full-Unicode header titles (was ASCII mask) */
+                    char hdr[44];
+                    w3_w16_to_utf8z(g_child[i].hdr_txt[c], hdr, sizeof(hdr));
                     int cw = (g_child[i].hdr_w[c] > 0) ? g_child[i].hdr_w[c] : 90;
                     if (c) mwb_fill(&g_surf, cx, y, 1, h - 2, 0xB0B0B0);
                     if (mw_ft_ready()) mw_ft_text_at(&g_surf, cx + 3, y + 4, hdr,
@@ -26121,14 +26194,16 @@ __attribute__((ms_abi)) int mw_GetClientRect(void* hwnd, void* rect) {
         int32_t* r = (int32_t*)rect;
         int s = mw_child_slot(hwnd); /* SW-1279 fix E: per-child client rect */
         if (s >= 0 && g_child[s].rw > 0) {
-            /* Children paint through the parent surface DC in this engine,
-             * so hand back the rect in SURFACE coordinates (x, y, x+w, y+h)
-             * — a guest that queries its statusbar and PatBlts the result
-             * lands exactly on the statusbar strip instead of covering the
-             * whole board. */
-            r[0] = g_child[s].rx; r[1] = g_child[s].ry;
-            r[2] = g_child[s].rx + g_child[s].rw;
-            r[3] = g_child[s].ry + g_child[s].rh;
+            /* M157 KE-08a: CLIENT-RELATIVE rect — wine win32u GetClientRect
+             * returns the client rect relative to the WINDOW origin (0,0,w,h),
+             * never the parent-surface position. The old surface-coordinate
+             * form broke real height reads: wine regedit's resize_frame_rect
+             * does `prect->bottom -= GetClientRect(hStatusBar).bottom` and got
+             * 768 (surface y+h) instead of 20 -> MoveWindow(child, h=-20) ->
+             * the whole tree/list pane collapsed to 1x1 and never painted. */
+            r[0] = 0; r[1] = 0;
+            r[2] = g_child[s].rw;
+            r[3] = g_child[s].rh;
         } else {
             /* SW-1520: the menu band is non-client — real Windows client
              * rect excludes it (wine user32/menu.c GetClientRect). */
@@ -32198,6 +32273,105 @@ __attribute__((ms_abi)) uint32_t mw_SHSetValueA(void* hk, const char* sub, const
         int i; for (i = 0; a[i]; i++) wval[i] = (uint16_t)(uint8_t)a[i];
     }
     return mw_SHSetValueW(hk, wsub, wval, type, data, cb);
+}
+
+/* ---- M157 KE-07: shlwapi!SHDeleteKeyW/SHCopyKeyW — wine
+ * dlls/shlwapi/ordinal.c (SHDeleteKeyW = recursive subtree delete;
+ * SHCopyKeyW = recursive subtree copy). wine12's own regedit.exe imports
+ * both; unresolved IAT entries were NULL -> Signal 11 RIP=0 on the first
+ * call (M156 KE-06 blocker #1: "Signal 11 RIP=0 recurs at the next
+ * unresolved import"). Implemented over the flat registry view: a child
+ * slot's path is the parent's path followed by '\\'. NOTE mw_RegDeleteKeyW
+ * is a FLAT single-key delete — the recursion here is the shlwapi contract,
+ * which is what regedit actually exercises. */
+static int mw_reg_is_child_path(const uint16_t* parent, const uint16_t* child) {
+    int k = 0;
+    while (parent[k] && child[k] == parent[k]) k++;
+    return (!parent[k] && child[k] == (uint16_t)'\\');
+}
+static uint32_t mw_reg_delete_subtree(const uint16_t* path) {
+    int i = mw_reg_find_path(path);
+    if (i < 0) { mw_SetLastError(2); return 2; } /* ERROR_FILE_NOT_FOUND */
+    g_reg[i].live = 0;
+    int deleted = 1;
+    for (int j = 0; j < MW_REG_MAXKEY; j++) {
+        if (!g_reg[j].live) continue;
+        if (mw_reg_is_child_path(path, g_reg[j].path)) {
+            g_reg[j].live = 0;
+            deleted++;
+        }
+    }
+    MW_TRACE("SHDeleteKeyW -> deleted subtree at slot %d (%d keys)", i, deleted);
+    return 0; /* ERROR_SUCCESS */
+}
+__attribute__((ms_abi)) uint32_t mw_SHDeleteKeyW(void* hk, const uint16_t* sub) {
+    uint16_t path[MW_REG_PATHN];
+    if (mw_reg_compose(hk, (const wchar_t*)sub, path) < 0) { mw_SetLastError(2); return 2; }
+    return mw_reg_delete_subtree(path);
+}
+__attribute__((ms_abi)) uint32_t mw_SHDeleteKeyA(void* hk, const char* sub) {
+    uint16_t wsub[MW_REG_PATHN] = {0};
+    if (sub) {
+        char a[MW_REG_PATHN] = {0};
+        if (mw_probe_copy(sub, MW_REG_PATHN - 1, a))
+            mw_reg_copy_ascii(wsub, a, MW_REG_PATHN);
+    }
+    return mw_SHDeleteKeyW(hk, wsub);
+}
+/* SHCopyKeyW: copy src\sub (values + full subkey tree) under hKeyDest.
+ * Wine contract: dest key is CREATED here (named lpszSrcSubKey); values are
+ * copied with their original types; subkeys recurse. */
+static uint32_t mw_reg_copy_values(int src_slot, void* dest_key) {
+    uint32_t r = 0;
+    for (uint32_t v = 0; v < g_reg[src_slot].nvals; v++) {
+        MwRegVal* val = &g_reg[src_slot].vals[v];
+        int32_t vr = mw_RegSetValueExW(dest_key, (const wchar_t*)val->name, 0,
+                                       val->type, val->data, val->size);
+        if (vr != 0 && r == 0) r = (uint32_t)vr;
+    }
+    return r;
+}
+__attribute__((ms_abi)) uint32_t mw_SHCopyKeyW(void* hSrc, const uint16_t* sub, void* hDest, uint32_t reserved) {
+    (void)reserved;
+    uint16_t path[MW_REG_PATHN];
+    if (mw_reg_compose(hSrc, (const wchar_t*)sub, path) < 0) { mw_SetLastError(87); return 87; }
+    int i = mw_reg_find_path(path);
+    if (i < 0) { mw_SetLastError(2); return 2; } /* ERROR_FILE_NOT_FOUND */
+    /* create dest\<subname> (last path component; empty = copy into dest) */
+    int start = 0, last = -1;
+    while (path[start]) { if (path[start] == (uint16_t)'\\') last = start; start++; }
+    const uint16_t* name = (last >= 0) ? &path[last + 1] : path;
+    void* dk = NULL;
+    uint32_t r = (uint32_t)mw_RegCreateKeyExW(hDest, (const wchar_t*)name, 0, NULL, 0,
+                                              0x000F0000 /*KEY_ALL_ACCESS*/, NULL, &dk, NULL);
+    if (r != 0) return r;
+    r = mw_reg_copy_values(i, dk);
+    /* recurse into immediate children (no further '\\' after the prefix) */
+    int plen = 0; while (path[plen]) plen++;
+    for (int j = 0; j < MW_REG_MAXKEY; j++) {
+        if (!g_reg[j].live || j == i) continue;
+        if (!mw_reg_is_child_path(path, g_reg[j].path)) continue;
+        const uint16_t* cp = g_reg[j].path;
+        int rest = plen + 1, imm = 1;
+        for (; cp[rest]; rest++) {
+            if (cp[rest] == (uint16_t)'\\') { imm = 0; break; }
+        }
+        if (!imm) continue;
+        uint32_t cr = mw_SHCopyKeyW(hDest, (const uint16_t*)&cp[plen + 1], dk, 0);
+        if (cr != 0 && r == 0) r = cr;
+    }
+    mw_RegCloseKey(dk);
+    MW_TRACE("SHCopyKeyW -> copied subtree slot %d under dest (r=%lu)", i, (unsigned long)r);
+    return r;
+}
+__attribute__((ms_abi)) uint32_t mw_SHCopyKeyA(void* hSrc, const char* sub, void* hDest, uint32_t reserved) {
+    uint16_t wsub[MW_REG_PATHN] = {0};
+    if (sub) {
+        char a[MW_REG_PATHN] = {0};
+        if (mw_probe_copy(sub, MW_REG_PATHN - 1, a))
+            mw_reg_copy_ascii(wsub, a, MW_REG_PATHN);
+    }
+    return mw_SHCopyKeyW(hSrc, wsub, hDest, reserved);
 }
 
 /* ---- gdiplus: startup token (real Ok status; renderers come later) ---- */
@@ -47776,6 +47950,11 @@ ENTRY("msvcrt.dll", "wctype", mw_wctype),
     ENTRY("shlwapi.dll", "SHSetValueA",                         mw_SHSetValueA),
     ENTRY("shlwapi.dll", "SHGetValueW",                         mw_SHGetValueW), /* SWEEP-023 SW-995 */
     ENTRY("shlwapi.dll", "SHGetValueA",                         mw_SHGetValueA), /* SWEEP-023 SW-995 */
+    /* M157 KE-07: wine12 regedit gate — subtree delete/copy (wine shlwapi/ordinal.c) */
+    ENTRY("shlwapi.dll", "SHDeleteKeyW",                        mw_SHDeleteKeyW),
+    ENTRY("shlwapi.dll", "SHDeleteKeyA",                        mw_SHDeleteKeyA),
+    ENTRY("shlwapi.dll", "SHCopyKeyW",                          mw_SHCopyKeyW),
+    ENTRY("shlwapi.dll", "SHCopyKeyA",                          mw_SHCopyKeyA),
     ENTRY("shlwapi.dll", "PathFindFileNameA",                   mw_PathFindFileNameA), /* SWEEP-014 r2 */
     /* SW-1372 (SWEEP-081, notepad2-mod): shlwapi string/path batch */
     ENTRY("shlwapi.dll", "StrCpyW",                             mw_StrCpyW),
