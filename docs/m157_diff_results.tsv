@@ -1,0 +1,123 @@
+app	category	runtime	state	rc	frames_or_shot	nonwhite	uniq_colors	crash_hits	census	exe
+7zip-installer	archiver	miniwin	PROCESS_STARTED	124	0	NA	NA	0	"cw=0 wmcreate=0 lv=0 tb=0 menu=0 paint=2 reg=0 ff=0 getmsg=16"	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/7zip.installer.x64/7z2501-x64.exe
+7zip-installer	archiver	wine9	UI_RENDERED	1	shot	0.0758	421	0	-	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/7zip.installer.x64/7z2501-x64.exe
+7zip-installer	archiver	wine12	WINDOW_CREATED	1	shot	0.0003	12	0	-	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/7zip.installer.x64/7z2501-x64.exe
+autoruns64	sysinternals	miniwin	UI_RENDERED	124	3	1.0000	1190	0	"cw=2 wmcreate=1 lv=0 tb=0 menu=4 paint=2 reg=2 ff=1 getmsg=16"	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/autoruns64/Autoruns64.exe
+autoruns64	sysinternals	wine9	UI_RENDERED	124	shot	0.0851	248	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/autoruns64/Autoruns64.exe
+autoruns64	sysinternals	wine12	UI_RENDERED	124	shot	0.4782	3308	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/autoruns64/Autoruns64.exe
+bginfo64	sysinternals	miniwin	UI_RENDERED	124	4	0.8474	998	0	"cw=2 wmcreate=1 lv=0 tb=0 menu=4 paint=2 reg=1 ff=1 getmsg=16"	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/bginfo64/Bginfo64.exe
+bginfo64	sysinternals	wine9	UI_RENDERED	0	shot	0.2593	1679	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/bginfo64/Bginfo64.exe
+bginfo64	sysinternals	wine12	WINDOW_CREATED	0	shot	0.0003	12	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/bginfo64/Bginfo64.exe
+coreinfo64	sysinternals	miniwin	PROCESS_STARTED	0	0	NA	NA	0	"cw=0 wmcreate=0 lv=0 tb=0 menu=0 paint=0 reg=0 ff=0 getmsg=0"	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/coreinfoex64/Coreinfo64.exe
+coreinfo64	sysinternals	wine9	UI_RENDERED	0	shot	0.0730	1112	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/coreinfoex64/Coreinfo64.exe
+coreinfo64	sysinternals	wine12	UI_RENDERED	124	shot	0.0887	223	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/coreinfoex64/Coreinfo64.exe
+cports	nirsoft	miniwin	CRASHED	139	1	0.1183	537	1	"cw=0 wmcreate=1 lv=0 tb=0 menu=3 paint=0 reg=0 ff=0 getmsg=0"	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/cports/cports.exe
+cports	nirsoft	wine9	UI_RENDERED	124	shot	0.1905	1261	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/cports/cports.exe
+cports	nirsoft	wine12	UI_RENDERED	124	shot	0.0953	754	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/cports/cports.exe
+devmanview	nirsoft	miniwin	UI_RENDERED	124	4	0.9170	793	0	"cw=2 wmcreate=1 lv=0 tb=0 menu=29 paint=2 reg=2 ff=0 getmsg=184"	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/devmanview.x/DevManView.exe
+devmanview	nirsoft	wine9	UI_RENDERED	124	shot	0.0902	586	0	-	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/devmanview.x/DevManView.exe
+devmanview	nirsoft	wine12	UI_RENDERED	124	shot	0.1427	1087	0	-	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/devmanview.x/DevManView.exe
+diskmon64	sysinternals	miniwin	UI_RENDERED	0	3	0.8241	424	0	"cw=0 wmcreate=1 lv=0 tb=0 menu=0 paint=5 reg=0 ff=0 getmsg=0"	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/diskmon64/Diskmon64.exe
+diskmon64	sysinternals	wine9	UI_RENDERED	124	shot	0.0376	348	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/diskmon64/Diskmon64.exe
+diskmon64	sysinternals	wine12	UI_RENDERED	124	shot	0.0462	359	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/diskmon64/Diskmon64.exe
+dnsquerysniffer	nirsoft	miniwin	UI_RENDERED	124	4	1.0000	352	0	"cw=3 wmcreate=2 lv=0 tb=0 menu=24 paint=2 reg=2 ff=1 getmsg=185"	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/dnsquerysniffer/DNSQuerySniffer.exe
+dnsquerysniffer	nirsoft	wine9	UI_RENDERED	124	shot	0.1913	774	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/dnsquerysniffer/DNSQuerySniffer.exe
+dnsquerysniffer	nirsoft	wine12	UI_RENDERED	124	shot	0.1944	784	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/dnsquerysniffer/DNSQuerySniffer.exe
+downtester	nirsoft	miniwin	PROCESS_STARTED	0	0	NA	NA	0	"cw=0 wmcreate=0 lv=0 tb=0 menu=1 paint=0 reg=0 ff=0 getmsg=0"	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/downtester/DownTester.exe
+downtester	nirsoft	wine9	PROCESS_STARTED	1	shot	NA	NA	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/downtester/DownTester.exe
+downtester	nirsoft	wine12	WINDOW_CREATED	1	shot	0.0003	12	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/downtester/DownTester.exe
+driverview	nirsoft	miniwin	CRASHED	139	0	NA	NA	1	"cw=0 wmcreate=0 lv=0 tb=0 menu=1 paint=0 reg=0 ff=0 getmsg=0"	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/driverview/DriverView.exe
+driverview	nirsoft	wine9	UI_RENDERED	1	shot	0.0768	213	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/driverview/DriverView.exe
+driverview	nirsoft	wine12	PROCESS_STARTED	124	shot	NA	NA	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/driverview/DriverView.exe
+everything	filemanager	miniwin	UI_RENDERED	124	16	0.1803	816	0	"cw=3 wmcreate=2 lv=0 tb=0 menu=11 paint=12 reg=0 ff=1 getmsg=26"	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/everything.x/everything.exe
+everything	filemanager	wine9	PROCESS_STARTED	1	shot	NA	NA	0	-	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/everything.x/everything.exe
+everything	filemanager	wine12	PROCESS_STARTED	124	shot	NA	NA	0	-	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/everything.x/everything.exe
+hashmyfiles	nirsoft	miniwin	UI_RENDERED	124	4	0.1782	854	0	"cw=2 wmcreate=1 lv=0 tb=0 menu=25 paint=2 reg=0 ff=1 getmsg=17"	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/hashmyfiles.x/HashMyFiles.exe
+hashmyfiles	nirsoft	wine9	UI_RENDERED	124	shot	0.0729	501	0	-	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/hashmyfiles.x/HashMyFiles.exe
+hashmyfiles	nirsoft	wine12	UI_RENDERED	124	shot	0.0745	503	0	-	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/hashmyfiles.x/HashMyFiles.exe
+idman642	network	miniwin	UI_RENDERED	0	2	0.9974	157	0	"cw=0 wmcreate=0 lv=0 tb=0 menu=0 paint=2 reg=0 ff=0 getmsg=0"	/home/z/my-project/workspace/miniwin-engineering/artifacts/app3/idm/idman642build37.exe
+idman642	network	wine9	WINDOW_CREATED	1	shot	0.0003	12	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/app3/idm/idman642build37.exe
+idman642	network	wine12	WINDOW_CREATED	1	shot	0.0003	12	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/app3/idm/idman642build37.exe
+installedcodec	nirsoft	miniwin	CRASHED	139	0	NA	NA	1	"cw=0 wmcreate=0 lv=0 tb=0 menu=1 paint=0 reg=0 ff=0 getmsg=0"	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/installedcodec/InstalledCodec.exe
+installedcodec	nirsoft	wine9	WINDOW_CREATED	1	shot	0.0003	12	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/installedcodec/InstalledCodec.exe
+installedcodec	nirsoft	wine12	WINDOW_CREATED	1	shot	0.0003	12	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/installedcodec/InstalledCodec.exe
+notepad2mod	editor	miniwin	UI_RENDERED	124	10	0.1118	989	0	"cw=2 wmcreate=1 lv=0 tb=0 menu=1 paint=5 reg=0 ff=1 getmsg=17"	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/notepad2mod.portable.x/Notepad2.exe
+notepad2mod	editor	wine9	UI_RENDERED	124	shot	0.0808	939	0	-	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/notepad2mod.portable.x/Notepad2.exe
+notepad2mod	editor	wine12	UI_RENDERED	124	shot	0.0835	936	0	-	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/notepad2mod.portable.x/Notepad2.exe
+notepadpp86	editor	miniwin	WINDOW_CREATED	124	161	0.9999	1666	0	"cw=1 wmcreate=0 lv=0 tb=0 menu=3 paint=0 reg=2 ff=1 getmsg=1"	/home/z/my-project/workspace/miniwin-engineering/artifacts/app3/notepadpp/notepad++.exe
+notepadpp86	editor	wine9	UI_RENDERED	124	shot	0.1756	1557	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/app3/notepadpp/notepad++.exe
+notepadpp86	editor	wine12	UI_RENDERED	124	shot	0.1769	1572	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/app3/notepadpp/notepad++.exe
+npp8981	editor	miniwin	UI_RENDERED	124	161	0.9999	1657	0	"cw=2 wmcreate=1 lv=0 tb=1 menu=3 paint=192 reg=2 ff=1 getmsg=112"	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/npp.portable.x64.x/notepad++.exe
+npp8981	editor	wine9	UI_RENDERED	124	shot	0.1756	1597	0	-	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/npp.portable.x64.x/notepad++.exe
+npp8981	editor	wine12	UI_RENDERED	124	shot	0.1769	1592	0	-	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/npp.portable.x64.x/notepad++.exe
+pageant	network	miniwin	PROCESS_STARTED	124	0	NA	NA	0	"cw=0 wmcreate=1 lv=0 tb=0 menu=1 paint=0 reg=0 ff=0 getmsg=0"	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/pageant/pageant.exe
+pageant	network	wine9	WINDOW_CREATED	124	shot	0.0015	76	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/pageant/pageant.exe
+pageant	network	wine12	WINDOW_CREATED	124	shot	0.0015	76	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/pageant/pageant.exe
+procexp64	sysinternals	miniwin	UI_RENDERED	124	3	1.0000	1246	0	"cw=2 wmcreate=1 lv=0 tb=0 menu=3 paint=2 reg=2 ff=1 getmsg=16"	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/procexp64/procexp64.exe
+procexp64	sysinternals	wine9	UI_RENDERED	124	shot	0.0851	248	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/procexp64/procexp64.exe
+procexp64	sysinternals	wine12	UI_RENDERED	124	shot	0.0857	281	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/procexp64/procexp64.exe
+procmon64	sysinternals	miniwin	UI_RENDERED	124	3	1.0000	1231	0	"cw=2 wmcreate=1 lv=0 tb=0 menu=4 paint=2 reg=2 ff=1 getmsg=16"	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/procmon64/Procmon64.exe
+procmon64	sysinternals	wine9	UI_RENDERED	124	shot	0.0868	506	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/procmon64/Procmon64.exe
+procmon64	sysinternals	wine12	UI_RENDERED	124	shot	0.0934	437	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/procmon64/Procmon64.exe
+produkey	nirsoft	miniwin	UI_RENDERED	124	3	0.1183	723	0	"cw=0 wmcreate=1 lv=0 tb=0 menu=2 paint=2 reg=0 ff=0 getmsg=0"	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/produkey/ProduKey.exe
+produkey	nirsoft	wine9	UI_RENDERED	124	shot	0.1035	859	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/produkey/ProduKey.exe
+produkey	nirsoft	wine12	UI_RENDERED	124	shot	0.1103	864	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/produkey/ProduKey.exe
+psloglist64	sysinternals	miniwin	PROCESS_STARTED	0	0	NA	NA	0	"cw=0 wmcreate=0 lv=0 tb=0 menu=0 paint=0 reg=0 ff=0 getmsg=0"	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/psloglist64/psloglist64.exe
+psloglist64	sysinternals	wine9	UI_RENDERED	124	shot	0.0880	190	0	-	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/psloglist64/psloglist64.exe
+psloglist64	sysinternals	wine12	UI_RENDERED	124	shot	0.0887	223	0	-	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/psloglist64/psloglist64.exe
+putty	network	miniwin	UI_RENDERED	124	2	0.7317	337	0	"cw=1 wmcreate=1 lv=0 tb=0 menu=0 paint=2 reg=0 ff=1 getmsg=0"	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/putty/putty.exe
+putty	network	wine9	UI_RENDERED	124	shot	0.1471	243	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/putty/putty.exe
+putty	network	wine12	UI_RENDERED	124	shot	0.1471	243	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/putty/putty.exe
+puttygen	network	miniwin	PROCESS_STARTED	1	0	NA	NA	0	"cw=0 wmcreate=0 lv=0 tb=0 menu=2 paint=0 reg=0 ff=0 getmsg=0"	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/puttygen/puttygen.exe
+puttygen	network	wine9	UI_RENDERED	124	shot	0.3182	254	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/puttygen/puttygen.exe
+puttygen	network	wine12	UI_RENDERED	124	shot	0.3183	256	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/puttygen/puttygen.exe
+rammap64	sysinternals	miniwin	UI_RENDERED	124	14	1.0000	411	0	"cw=1 wmcreate=0 lv=0 tb=0 menu=0 paint=16 reg=0 ff=0 getmsg=24"	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/rammap64/RAMMap64.exe
+rammap64	sysinternals	wine9	UI_RENDERED	124	shot	0.0851	248	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/rammap64/RAMMap64.exe
+rammap64	sysinternals	wine12	UI_RENDERED	124	shot	0.0440	380	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/rammap64/RAMMap64.exe
+regfileexport	nirsoft	miniwin	PROCESS_STARTED	0	0	NA	NA	0	"cw=0 wmcreate=0 lv=0 tb=0 menu=0 paint=0 reg=0 ff=0 getmsg=0"	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/regfileexport/RegFileExport.exe
+regfileexport	nirsoft	wine9	WINDOW_CREATED	1	shot	0.0003	12	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/regfileexport/RegFileExport.exe
+regfileexport	nirsoft	wine12	WINDOW_CREATED	1	shot	0.0003	12	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/regfileexport/RegFileExport.exe
+renamer	nirsoft	miniwin	PROCESS_STARTED	204	0	NA	NA	0	"cw=0 wmcreate=0 lv=0 tb=0 menu=1 paint=0 reg=0 ff=0 getmsg=0"	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/renamer.portable.x/ReNamer.exe
+renamer	nirsoft	wine9	WINDOW_CREATED	1	shot	0.0003	12	0	-	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/renamer.portable.x/ReNamer.exe
+renamer	nirsoft	wine12	WINDOW_CREATED	1	shot	0.0003	12	0	-	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/renamer.portable.x/ReNamer.exe
+resourcesextract	nirsoft	miniwin	PROCESS_STARTED	0	0	NA	NA	0	"cw=0 wmcreate=0 lv=0 tb=0 menu=0 paint=0 reg=0 ff=1 getmsg=1"	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/resourcesextract.x/ResourcesExtract.exe
+resourcesextract	nirsoft	wine9	WINDOW_CREATED	1	shot	0.0003	12	0	-	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/resourcesextract.x/ResourcesExtract.exe
+resourcesextract	nirsoft	wine12	WINDOW_CREATED	1	shot	0.0003	12	0	-	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/resourcesextract.x/ResourcesExtract.exe
+runasdate	nirsoft	miniwin	PROCESS_STARTED	0	0	NA	NA	0	"cw=0 wmcreate=0 lv=0 tb=0 menu=0 paint=0 reg=0 ff=0 getmsg=0"	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/runasdate/RunAsDate.exe
+runasdate	nirsoft	wine9	UI_RENDERED	124	shot	0.2088	224	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/runasdate/RunAsDate.exe
+runasdate	nirsoft	wine12	UI_RENDERED	124	shot	0.2087	224	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/runasdate/RunAsDate.exe
+searchmyfiles	nirsoft	miniwin	UI_RENDERED	124	4	0.1940	871	0	"cw=2 wmcreate=1 lv=0 tb=0 menu=34 paint=2 reg=0 ff=1 getmsg=96"	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/searchmyfiles/SearchMyFiles.exe
+searchmyfiles	nirsoft	wine9	UI_RENDERED	124	shot	0.5229	374	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/searchmyfiles/SearchMyFiles.exe
+searchmyfiles	nirsoft	wine12	UI_RENDERED	124	shot	0.5246	376	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/searchmyfiles/SearchMyFiles.exe
+serviwin	other	miniwin	CRASHED	139	0	NA	NA	1	"cw=0 wmcreate=0 lv=0 tb=0 menu=1 paint=0 reg=0 ff=0 getmsg=0"	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/servicewin/serviwin.exe
+serviwin	other	wine9	WINDOW_CREATED	1	shot	0.0003	12	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/servicewin/serviwin.exe
+serviwin	other	wine12	WINDOW_CREATED	1	shot	0.0003	12	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/servicewin/serviwin.exe
+shexview	nirsoft	miniwin	UI_RENDERED	124	4	0.1784	517	0	"cw=0 wmcreate=1 lv=0 tb=0 menu=2 paint=2 reg=0 ff=0 getmsg=0"	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/shexview.x/shexview.exe
+shexview	nirsoft	wine9	UI_RENDERED	124	shot	0.1200	993	0	-	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/shexview.x/shexview.exe
+shexview	nirsoft	wine12	UI_RENDERED	124	shot	0.1367	972	0	-	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/shexview.x/shexview.exe
+specialfoldersview	nirsoft	miniwin	PROCESS_STARTED	0	0	NA	NA	0	"cw=1 wmcreate=0 lv=0 tb=0 menu=1 paint=0 reg=0 ff=0 getmsg=1"	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/specialfoldersview/SpecialFoldersView.exe
+specialfoldersview	nirsoft	wine9	WINDOW_CREATED	1	shot	0.0003	12	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/specialfoldersview/SpecialFoldersView.exe
+specialfoldersview	nirsoft	wine12	WINDOW_CREATED	1	shot	0.0003	12	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/specialfoldersview/SpecialFoldersView.exe
+tcpview64	sysinternals	miniwin	UI_RENDERED	124	2	1.0000	1150	0	"cw=2 wmcreate=1 lv=0 tb=0 menu=4 paint=2 reg=2 ff=0 getmsg=16"	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/tcpview64.x/tcpview64.exe
+tcpview64	sysinternals	wine9	UI_RENDERED	124	shot	0.1735	572	0	-	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/tcpview64.x/tcpview64.exe
+tcpview64	sysinternals	wine12	UI_RENDERED	124	shot	0.0857	281	0	-	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/tcpview64.x/tcpview64.exe
+usbdeview	nirsoft	miniwin	UI_RENDERED	124	3	0.1183	747	0	"cw=0 wmcreate=1 lv=0 tb=0 menu=3 paint=2 reg=0 ff=0 getmsg=0"	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/usbdeview.x/USBDeview.exe
+usbdeview	nirsoft	wine9	UI_RENDERED	124	shot	0.0911	665	0	-	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/usbdeview.x/USBDeview.exe
+usbdeview	nirsoft	wine12	UI_RENDERED	124	shot	0.0931	661	0	-	/home/z/my-project/workspace/miniwin-engineering/.cache/miniwin/guests/usbdeview.x/USBDeview.exe
+volumouse	nirsoft	miniwin	UI_RENDERED	124	4	0.9392	523	0	"cw=0 wmcreate=2 lv=0 tb=0 menu=1 paint=2 reg=0 ff=0 getmsg=0"	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/volumouse/volumouse.exe
+volumouse	nirsoft	wine9	UI_RENDERED	124	shot	0.3246	593	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/volumouse/volumouse.exe
+volumouse	nirsoft	wine12	UI_RENDERED	124	shot	0.2880	406	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/volumouse/volumouse.exe
+whatinstartup	nirsoft	miniwin	PROCESS_STARTED	0	0	NA	NA	0	"cw=1 wmcreate=0 lv=0 tb=0 menu=1 paint=0 reg=0 ff=1 getmsg=1"	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/whatinstartup/WhatInStartup.exe
+whatinstartup	nirsoft	wine9	UI_RENDERED	1	shot	0.1608	469	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/whatinstartup/WhatInStartup.exe
+whatinstartup	nirsoft	wine12	WINDOW_CREATED	1	shot	0.0003	12	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/whatinstartup/WhatInStartup.exe
+winlister	nirsoft	miniwin	UI_RENDERED	124	4	0.7937	389	0	"cw=0 wmcreate=1 lv=0 tb=0 menu=2 paint=2 reg=0 ff=0 getmsg=0"	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/winlister/winlister.exe
+winlister	nirsoft	wine9	UI_RENDERED	1	shot	0.1608	469	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/winlister/winlister.exe
+winlister	nirsoft	wine12	WINDOW_CREATED	1	shot	0.0003	12	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/winlister/winlister.exe
+winmergeu	other	miniwin	PROCESS_STARTED	124	0	NA	NA	0	"cw=1 wmcreate=0 lv=0 tb=0 menu=3 paint=0 reg=1 ff=1 getmsg=10"	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/winmergeu/WinMergeU.exe
+winmergeu	other	wine9	UI_RENDERED	124	shot	0.5009	376	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/winmergeu/WinMergeU.exe
+winmergeu	other	wine12	UI_RENDERED	124	shot	0.5362	599	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/sweep50/dl/winmergeu/WinMergeU.exe
+winrar	archiver	miniwin	UI_RENDERED	124	3	0.2601	1773	0	"cw=2 wmcreate=1 lv=0 tb=0 menu=91 paint=2 reg=0 ff=1 getmsg=48"	/home/z/my-project/workspace/miniwin-engineering/artifacts/app3/winrar/WinRAR.exe
+winrar	archiver	wine9	UI_RENDERED	124	shot	0.3579	2830	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/app3/winrar/WinRAR.exe
+winrar	archiver	wine12	UI_RENDERED	124	shot	0.1519	2827	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/app3/winrar/WinRAR.exe
+wirelessnetview	nirsoft	miniwin	PROCESS_STARTED	0	0	NA	NA	0	"cw=1 wmcreate=0 lv=0 tb=0 menu=1 paint=0 reg=0 ff=0 getmsg=1"	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/wirelessnetview/WirelessNetView.exe
+wirelessnetview	nirsoft	wine9	UI_RENDERED	1	shot	0.2702	2688	0	-	/home/z/my-project/workspace/miniwin-engineering/artifacts/portable/unpacked/wirelessnetview/WirelessNetView.exe
