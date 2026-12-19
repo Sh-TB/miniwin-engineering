@@ -16147,7 +16147,7 @@ static int w3_res_cmp_name(const uint8_t* dir_base, uint32_t name_off, const cha
     return -1 == -1 ? 1 : 1; /* name string can't equal an ID entry */
 }
 
-static void* w3_res_find(void* hmod, const char* aname, const wchar_t* wname, const char* atype, const wchar_t* wtype) {
+static void* w3_res_find(void* hmod, const char* aname, const wchar_t* wname, const char* atype, const wchar_t* wtype, uint16_t lang) {
     if (!mw_main_image_base()) return NULL; /* SW-1475: active world (x64 native OR x86 interpreter) */
     /* SWEEP-035 FIX: atype may be IS_INTRESOURCE — the old %s here crashed
      * strlen((char*)0x10) on the VERSIONINFO title path (si_addr=0x10) */
@@ -16191,6 +16191,44 @@ static void* w3_res_find(void* hmod, const char* aname, const wchar_t* wname, co
         const uint8_t* entries = level + 16;
         MW_TRACE("[RES] walk depth=%d level=%p named=%u ided=%u (base=%p)",
                  depth, (const void*)level, named, ided, (const void*)base);
+        /* M158 KE-12: NT language preference walk at the LANGUAGE level —
+         * wine dlls/ntdll/resource.c find_entry + locale.c get_resource_lcids.
+         * The old code matched depth 2 unconditionally (match=1) and took the
+         * FIRST language entry. wine12's regedit.exe stores its genuine
+         * Arabic .po translation under pseudo-langid 0x1 and the English
+         * master under 0x409 (payload-verified with m158_resdump.py), so
+         * every menu/string rendered Arabic. The ranked list mirrors wine:
+         * explicit lang (FindResourceEx) -> LANG_NEUTRAL -> user default
+         * LANGID -> PRIMARYLANGID -> en-US terminal fallback (locale.c:414
+         * appends MAKELANGID(LANG_ENGLISH, SUBLANG_DEFAULT)); only after all
+         * of those miss does it return the first entry (find_first_entry). */
+        if (depth == 2) {
+            uint16_t ul = (uint16_t)mw_GetUserDefaultLangID();
+            uint16_t prefs[5]; int np = 0;
+            if (lang) prefs[np++] = lang;              /* exact request first */
+            prefs[np++] = 0x0000u;                     /* LANG_NEUTRAL */
+            prefs[np++] = ul;                          /* user default LANGID */
+            prefs[np++] = (uint16_t)(ul & 0x3FFu);     /* PRIMARYLANGID */
+            prefs[np++] = 0x0409u;                     /* en-US terminal */
+            const uint8_t* first = NULL;
+            for (uint16_t i = 0; i < count; i++) {
+                uint32_t nm = *(const uint32_t*)(entries + i * 8);
+                uint32_t of = *(const uint32_t*)(entries + i * 8 + 4);
+                if (i == 0 && !(of & 0x80000000u)) first = base + of;
+                if (nm & 0x80000000u) continue;
+                for (int p = 0; p < np; p++)
+                    if ((uint16_t)nm == prefs[p]) {
+                        MW_TRACE("[RES] lang level: chose lang=%#06x (pref rank %d)", nm, p);
+                        return (void*)(base + of);
+                    }
+            }
+            if (first) {
+                MW_TRACE("[RES] lang level: no preferred lang -> first entry fallback");
+                return (void*)first;
+            }
+            MW_TRACE("[RES] lang level: empty language dir -> miss");
+            return NULL;
+        }
         const uint8_t* next = NULL;
         for (uint16_t i = 0; i < count; i++) {
             uint32_t nm = *(const uint32_t*)(entries + i * 8);
@@ -16247,7 +16285,7 @@ __attribute__((ms_abi)) void* mw_FindResourceA(void* hmod, const char* name, con
         MW_TRACE("FindResourceA(type=%p, name=%p) [intresource]", type, name);
     else
         MW_TRACE("FindResourceA(type=%s, name=%s)", type ? type : "?", name ? name : "?");
-    void* r = w3_res_find(hmod, name, NULL, type, NULL);
+    void* r = w3_res_find(hmod, name, NULL, type, NULL, 0);
     if (!r) {
         mw_SetLastError(1814); /* ERROR_RESOURCE_NAME_NOT_FOUND */
         char what[150];
@@ -16258,7 +16296,7 @@ __attribute__((ms_abi)) void* mw_FindResourceA(void* hmod, const char* name, con
     return r;
 }
 __attribute__((ms_abi)) void* mw_FindResourceW(void* hmod, const wchar_t* name, const wchar_t* type) {
-    void* r = w3_res_find(hmod, NULL, name, NULL, type);
+    void* r = w3_res_find(hmod, NULL, name, NULL, type, 0);
     if (!r) {
         mw_SetLastError(1814);
         char wname[80]; size_t wi = 0;
@@ -16287,8 +16325,10 @@ __attribute__((ms_abi)) void* mw_FindResourceW(void* hmod, const wchar_t* name, 
     return r;
 }
 __attribute__((ms_abi)) void* mw_FindResourceExW(void* hmod, const wchar_t* type, const wchar_t* name, uint16_t lang) {
-    (void)lang;
-    void* r = w3_res_find(hmod, NULL, name, NULL, type);
+    /* M158 KE-12: honor the caller's language — exact match ranks first in
+     * w3_res_find's preference walk (FindResourceEx semantics, MSDN: the
+     * language parameter selects the specific resource language). */
+    void* r = w3_res_find(hmod, NULL, name, NULL, type, lang);
     if (!r) {
         mw_SetLastError(1814);
         char wname[80]; size_t wi = 0;
@@ -28857,7 +28897,7 @@ __attribute__((ms_abi)) void* mw_LoadAcceleratorsA(void* hinst, const char* name
      * — IS_INTRESOURCE guard on every trace format. */
     const char* nm = ((uintptr_t)name > 0 && (uintptr_t)name <= 0xFFFF) ? NULL : name;
     void* hrsrc = w3_res_find(hinst ? hinst : g_image_base, name, NULL, NULL,
-                              (const wchar_t*)9 /*RT_ACCELERATOR*/);
+                              (const wchar_t*)9 /*RT_ACCELERATOR*/, 0);
     if (!hrsrc) {
         if (nm) MW_TRACE("LoadAcceleratorsA(name='%s') -> NULL (no RT_ACCELERATOR)", nm);
         else    MW_TRACE("LoadAcceleratorsA(id=%u) -> NULL (no RT_ACCELERATOR)",
@@ -28891,7 +28931,7 @@ __attribute__((ms_abi)) void* mw_LoadAcceleratorsA(void* hinst, const char* name
 __attribute__((ms_abi)) void* mw_LoadAcceleratorsW(void* hinst, const uint16_t* name) {
     void* hrsrc = w3_res_find(hinst ? hinst : g_image_base, NULL,
                               (const wchar_t*)(const void*)name, NULL,
-                              (const wchar_t*)9 /*RT_ACCELERATOR*/);
+                              (const wchar_t*)9 /*RT_ACCELERATOR*/, 0);
     if (!hrsrc) {
         MW_TRACE("LoadAcceleratorsW() -> NULL (no RT_ACCELERATOR)");
         return NULL;
@@ -28980,7 +29020,7 @@ __attribute__((ms_abi)) int mw_LoadStringW(void* hinst, uint32_t id, uint16_t* b
     if (!mw_main_image_base()) return 0; /* SW-1475: PE32 guests carry RT_STRING too */
     void* hrsrc = w3_res_find(hinst, NULL,
                               (const wchar_t*)(uintptr_t)((id >> 4) + 1),
-                              NULL, (const wchar_t*)6 /*RT_STRING*/);
+                              NULL, (const wchar_t*)6 /*RT_STRING*/, 0);
     if (!hrsrc) {
         MW_TRACE("LoadStringW(id=%u) -> 0 (no RT_STRING block %u)", id, (id >> 4) + 1);
         return 0;
@@ -29023,7 +29063,7 @@ __attribute__((ms_abi)) int mw_LoadStringA(void* hinst, uint32_t id, char* buf, 
     if (!mw_main_image_base()) return 0; /* SW-1475: PE32 guests carry RT_STRING too */
     void* hrsrc = w3_res_find(hinst, NULL,
                               (const wchar_t*)(uintptr_t)((id >> 4) + 1),
-                              NULL, (const wchar_t*)6 /*RT_STRING*/);
+                              NULL, (const wchar_t*)6 /*RT_STRING*/, 0);
     if (!hrsrc) {
         MW_TRACE("LoadStringA(id=%u) -> 0 (no RT_STRING block %u)", id, (id >> 4) + 1);
         return 0;
@@ -29730,7 +29770,7 @@ static void* mw_menu_load_from_res(void* hinst, const uint16_t* name) {
      * hinst's OWN image). LockResource is a no-op — do NOT feed it the
      * entry (the first port attempt did: menu data looked like a garbage
      * template and the parser bailed with 'malformed'). */
-    void* hrsrc = w3_res_find(hinst, NULL, (const wchar_t*)name, NULL, (const wchar_t*)4 /* RT_MENU */);
+    void* hrsrc = w3_res_find(hinst, NULL, (const wchar_t*)name, NULL, (const wchar_t*)4 /* RT_MENU */, 0);
     if (hrsrc) {
         uint32_t size = *(const uint32_t*)((const uint8_t*)hrsrc + 4);
         const uint8_t* base = mw_res_pe_base(hinst);
@@ -32692,7 +32732,7 @@ static const uint8_t* mw_dlg_ex_items(const uint8_t* p, const uint8_t* end,
 static int mw_dlg_from_resource(void* dlg, void* hinst,
                                 const char* aname, const wchar_t* wname) {
     if (!mw_main_image_base()) return 0; /* SW-1475: PE32 dialogs resolve from the x86 image */
-    void* hrsrc = w3_res_find(hinst, aname, wname, NULL, (const wchar_t*)5 /*RT_DIALOG*/);
+    void* hrsrc = w3_res_find(hinst, aname, wname, NULL, (const wchar_t*)5 /*RT_DIALOG*/, 0);
     if (!hrsrc) return 0;
     uint32_t size = mw_SizeofResource(hinst, hrsrc);
     /* SW-1264 (SWEEP-053, XP calc decode): w3_res_find returns the
