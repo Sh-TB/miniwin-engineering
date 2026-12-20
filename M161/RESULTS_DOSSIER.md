@@ -75,3 +75,36 @@ BLOCKED (no credentials in sandbox — verified again this campaign: no gh CLI,
 no git-credentials, no token env). This dossier + commits are the publication
 vehicle; prepared issue text preserved in docs/M160_CROSS_APP_COMPAT.md +
 this file.
+
+## 8. CONTINUATION ROUND (user-visible progress audit, same day)
+Cross-application verification of KE-20/21 on the gray-body class, with
+unmodified frames (M161/evidence/mosaics/m161_before_after_bands.png):
+- **Process Explorer**: menu band now File|Options|View|Process|Find|Help —
+  ALL SIX items ([BANDITEM] traces; was a random subset; M160 showed 'Help' only).
+- **Autoruns**: ALL SEVEN items File|Search|Entry|User|Options|Category|Help
+  (M160: gray frame with no menu text).
+- **WinRAR**: ALL SIX items File|Commands|Tools|Favorites|Options|Help AND the
+  statusbar now renders its real captured text ('Reading folder', from
+  SB_SETTEXTW 0x40B — KE-21 second app verified); toolbar image-list icons draw.
+- **regedit**: complete band + tree +/- boxes + statusbar (verified earlier).
+Root causes localized for the REMAINING body gaps (next campaign targets):
+1. **procexp/autoruns/rammap** create only ONE window (frame, class atom
+   0xc004) and owner-draw the whole client. Their WM_PAINT handler DOES run
+   (dispatch trace: `dispatch WM_PAINT hwnd=0x10001 -> 0`) but issues ZERO GDI
+   calls — the handler bails before BeginPaint (no engine API failed: BeginPaint
+   would trace). Next step: trace the guest handler's first memory reads /
+   gate (likely a data-ready flag) or add a paint-path probe. Also note: the
+   dry-source GetMessage contract (returns 0 = WM_QUIT semantics) is a real
+   app-exit hazard for apps without timers; park mode (MW_GUI_EVENTS_PARK=1,
+   Wagon 21) already models blocking semantics and IS used by the corpus runner.
+2. **PuTTY**: engine MapDialogRect is correct (verified: (30,235)-(5,14) ->
+   (60,470)-(10,28) = exact 2x2 DLU conversion with base units 0x00100008);
+   the COLLAPSED controls come from putty's own dolayout() feeding degenerate
+   input rects (it clamps to a computed dialog width — its MoveWindow put the
+   config dialog at 100x100). Next step: putty-source cross-read (dialog.c
+   dolayout) to find which engine answer its width computation consumes
+   (candidates: GetSystemMetrics/GetWindowRect of the pane/GetDialogBaseUnits
+   interaction).
+3. **WinRAR file list**: zero LVM_INSERTITEM sent — its directory-fill path
+   dies before inserting (FindFirstFileW/insert chain to be traced); menus,
+   toolbar icons and statusbar are now correct.
