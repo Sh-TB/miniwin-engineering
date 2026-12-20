@@ -16,7 +16,11 @@ APPS = [("regedit", "regedit", "regedit (wine)"), ("notepad", "notepad", "notepa
         ("procexp64", "procexp", "Process Explorer"), ("rammap64", "rammap", "RAMMap"),
         ("produkey", "produkey", "ProduKey"), ("searchmyfiles", "searchmyfiles", "SearchMyFiles"),
         ("diskmon64", "diskmon", "DiskMon"), ("cports", "cports", "cports"),
-        ("winrar", "winrar", "WinRAR"), ("notepadpp", "notepadpp", "Notepad++")]
+        ("winrar", "winrar", "WinRAR"), ("notepadpp", "notepadpp", "Notepad++"),
+        ("clock", "clock", "clock (wine)"), ("bginfo64", "bginfo64", "BgInfo"),
+        ("coreinfo64", "coreinfo64", "Coreinfo (console)"), ("puttygen", "puttygen", "PuTTYgen"),
+        ("pageant", "pageant", "Pageant"), ("zoomit64", "zoomit64", "ZoomIt"),
+        ("winmergeu", "winmergeu", "WinMerge"), ("idman", "idman", "IDM installer")]
 COLS = [("MiniWin", "M161/evidence/{ph}/mw_{mw}.bmp"), ("Wine 9", "evidence/m160/mosaic/{w}_mww9.png"),
         ("Wine 12", "evidence/m160/mosaic/{w}_mww12.png")]
 
@@ -122,7 +126,7 @@ try:
     fr = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 13)
 except Exception:
     fb = fr = ImageFont.load_default()
-d.text((14, 8), f"M161 {PH.upper()} — 14 real Windows applications x 3 runtimes, unmodified frames",
+d.text((14, 8), f"M161 {PH.upper()} — 22 real Windows applications x 3 runtimes, unmodified frames",
        font=fb, fill=(235, 235, 235))
 x = LBLW
 for title, color in (("MiniWin", (255, 220, 120)), ("Wine 9", (140, 220, 255)), ("Wine 12", (140, 255, 180))):
@@ -145,6 +149,6 @@ for r, (mw, w, label) in enumerate(APPS):
             out.paste(im, (cx + (CW - im.width) // 2, y + (CH - im.height) // 2))
         else:
             d.text((cx + 6, y + 4), "(no render)", font=fr, fill=(255, 90, 90))
-mos = f"{ENG}/M161/evidence/mosaics/mosaic_{PH}_14apps.png"
+mos = f"{ENG}/M161/evidence/mosaics/mosaic_{PH}_22apps.png"
 out.save(mos)
 print("mosaic:", mos, out.size)
