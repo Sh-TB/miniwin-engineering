@@ -23552,11 +23552,22 @@ static void mw_band_draw(int y, int W, int H) {
     void* msub[24];
     for (int q = 0; q < 24; q++) msub[q] = 0;
     int mitems = mw_menu_band_items(mtxt, mopt, mid, mstate, msub, 24);
+    MW_TRACE("[BANDDRAW] mitems=%d slot=%d ftclip=[%d,%d]", mitems, mw_menu_slot(g_main_menu), g_ft_clip_x0, g_ft_clip_x1);
     { /* M147 Phase 4: record band item rects for menu-bar click -> dropdown */
         g_band_items_n = 0;
     }
     struct { int x; int w; char s[96]; int gray; int sep; } L[24]; int nl = 0;
     struct { int w; char s[96]; } R[24]; int nr = 0;
+    /* M161 KE-20 ROOT CAUSE (regedit menu-band occlusion): L[]/R[] are stack
+     * locals and the construction loop only ever SETS sep=1 (separators) —
+     * it never clears it, so fresh entries inherited GARBAGE sep bits from
+     * previous frames' stacks. Random items were then skipped as separators
+     * (mx += 12) and drew at shifted positions: the band showed arbitrary
+     * subsets ('Help' alone at x=59 = 11 + 4*12 separator skips; frame-to-
+     * frame flicker = fresh stack garbage). Wine zeroes its item arrays
+     * (MENU_InitMenuItem memsets the item). Fix: zero both arrays up front. */
+    memset(L, 0, sizeof(L));
+    memset(R, 0, sizeof(R));
     /* Wagon 23b: NPP parks three tab-bar gadgets at the menu bar's right
      * edge. In the resource their titles are TAB-prefixed shortcut hints
      * ("\tCtrl+N" id=0xa029, POPUP "\x25BC" tab-list, "\tCtrl+W" id=0xa02b)
@@ -23610,6 +23621,7 @@ static void mw_band_draw(int y, int W, int H) {
          * (wine MENU_DrawMenuItem: MNF_GRAYED -> menu bar text color
          * COLOR_GRAYTEXT 0x808080; enabled -> COLOR_MENUTEXT black) */
         uint32_t tcol = (L[i].gray) ? 0x808080u : 0x000000u;
+        MW_TRACE("[BANDITEM] i=%d x=%d w=%d txt='%s' gray=%d", i, mx, L[i].w, L[i].s, L[i].gray);
         mwb_text8(&g_surf, mx, y + 4, L[i].s, tcol, 1); /* M145: +4 centers the 13px row in the 20px band */
         mx += L[i].w + 16; /* wine: 8px pad each side (MEASUREITEM cbExtra), was flat 24 */
     }
@@ -23663,6 +23675,37 @@ static void mw_ctl_text(int x, int y, int maxw, int slot, uint32_t col) {
     } else mwb_text8(&g_surf, x, y, full, col, 1);
 }
 static int g_pch_recurse = 0; /* M146: set while recursing into child-owned children */
+/* M161 P2a: env-gated paint-sequence dump (MW_PAINTSEQ=/tmp/paintseq) —
+ * writes the whole surface after each painter stage so the operation that
+ * damages the NC menu band can be identified by diffing consecutive dumps. */
+static int g_paintseq_no = 0;
+static void mw_paintseq_dump(const char* stage) {
+    const char* dir = getenv("MW_PAINTSEQ");
+    if (!dir || !dir[0]) return;
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/%03d_%s.bmp", dir, g_paintseq_no++, stage);
+    int W = g_surf.w, H = g_surf.h;
+    int pad = (4 - (W * 3) % 4) % 4;
+    uint32_t datasz = (uint32_t)((W * 3 + pad) * H);
+    uint8_t hdr[54] = { 'B','M',0,0,0,0,0,0,0,0,54,0,0,0,40,0,0,0,0,0,0,0,0,0,0,0,1,0,24,0 };
+    uint32_t fsz = 54 + datasz;
+    memcpy(hdr + 2, &fsz, 4); memcpy(hdr + 22, &H, 4); memcpy(hdr + 18, &W, 4);
+    memcpy(hdr + 34, &datasz, 4);
+    FILE* f = fopen(path, "wb");
+    if (f) {
+        fwrite(hdr, 1, 54, f);
+        uint8_t* row = (uint8_t*)malloc((size_t)W * 3 + 4);
+        if (row) {
+            for (int y = H - 1; y >= 0; y--) {
+                memcpy(row, g_surf.px + 3 * ((size_t)y * W), (size_t)W * 3);
+                memset(row + W * 3, 0, (size_t)pad);
+                fwrite(row, 1, (size_t)W * 3 + pad, f);
+            }
+            free(row);
+        }
+        fclose(f);
+    }
+}
 static void mw_engine_paint_children(void* hwnd) {
     if (!hwnd || !g_surf.px) return;
     /* SW-1275 (SWEEP-055): the dialog-face fill wiped the WHOLE surface on
@@ -23725,6 +23768,7 @@ static void mw_engine_paint_children(void* hwnd) {
         } else {
             mwb_fill(&g_surf, fx, fy, fw, fh, 0xC0C0C0); /* dialog face, clipped */
         }
+        mw_paintseq_dump("A_after_face_fill");
     }
     /* SW-1520: the app menu band — top-level item texts from the RT_MENU
      * model (File Commands Favorites Options View Help for WinRAR).
@@ -23733,6 +23777,7 @@ static void mw_engine_paint_children(void* hwnd) {
     if (band && fy == 0 && fh >= g_surf.h) {
         mw_band_draw(0, g_surf.w, g_surf.h);
         mwb_fill(&g_surf, 0, band - 2, g_surf.w, 2, 0x808080); /* band underline */
+        mw_paintseq_dump("B_after_band");
     }
     for (int i = 0; i < MW_CHILD_MAX; i++) {
         if (!g_child[i].live || g_child[i].parent != hwnd) continue;
@@ -23862,14 +23907,30 @@ static void mw_engine_paint_children(void* hwnd) {
                     int ix = x + 4 + depth * 14;
                     uint8_t sel = (g_tree_sel[i] == (MW_TREE_BASE | (uintptr_t)(n + 1)));
                     if (sel) mwb_fill(&g_surf, x + 2, iy, w - 4, rowh, 0x316AC5);
+                    /* M161 KE-22: real +/- glyph boxes + dotted connector
+                     * lines (wine TREEVIEW_DrawItem: a 9px sunken button
+                     * with the +/- cross, TVS_HASLINES dotted joins). The
+                     * old render put the '+' as a TEXT char, which read as
+                     * a flat list and hid the tree structure. */
+                    int bx = ix + 1, by = iy + 3;
+                    mwb_fill(&g_surf, bx, by, 9, 9, sel ? 0xC0C0C0 : 0xFFFFFF);
+                    for (int d = 0; d < 9; d++) {
+                        mwb_set(&g_surf, bx + d, by, 0x808080);
+                        mwb_set(&g_surf, bx + d, by + 8, 0x808080);
+                        mwb_set(&g_surf, bx, by + d, 0x808080);
+                        mwb_set(&g_surf, bx + 8, by + d, 0x808080);
+                    }
+                    for (int d = 2; d < 7; d++) mwb_set(&g_surf, bx + d, by + 4, 0x000000);
+                    if (!(tv->state[n] & 0x20u))
+                        for (int d = 2; d < 7; d++) mwb_set(&g_surf, bx + 4, by + d, 0x000000);
+                    for (int d = 11; d < 24; d += 2)
+                        mwb_set(&g_surf, bx + d, by + 4, sel ? 0x90B4D8 : 0xA0A0A0);
                     char lbl[MW_TV_TEXTN * 3 + 8];
-                    lbl[0] = (tv->state[n] & 0x20u) ? '-' : '+';
-                    lbl[1] = ' '; lbl[2] = 0;
-                    w3_w16_to_utf8z(tv->text[n], lbl + 2, sizeof(lbl) - 3);
+                    w3_w16_to_utf8z(tv->text[n], lbl, sizeof(lbl));
                     uint32_t tc = sel ? 0xFFFFFF : 0x000000;
-                    if (mw_ft_ready()) mw_ft_text_at(&g_surf, ix, iy + 1, lbl,
+                    if (mw_ft_ready()) mw_ft_text_at(&g_surf, bx + 26, iy + 1, lbl,
                                                      tc, 0, 12);
-                    else mwb_text8(&g_surf, ix, iy + 2, lbl, tc, 1);
+                    else mwb_text8(&g_surf, bx + 26, iy + 2, lbl, tc, 1);
                 }
             }
         } else if (!strcmp(g_child[i].cls, "SysListView32")) {
@@ -24009,6 +24070,39 @@ static void mw_engine_paint_children(void* hwnd) {
                     cx += cw;
                     if (cx >= x + w - 8) break;
                 }
+            }
+        } else if (!strcmp(g_child[i].cls, "STATUSBAR") ||
+                   !strcmp(g_child[i].cls, "msctls_statusbar32")) {
+            /* M161 KE-21: status bar RENDERER. Root cause of the blank bar
+             * (regedit 'C:486370332-3463' missing, produkey/cports status
+             * rows empty): SB_SETTEXTA/W captured cell text into sb_text
+             * (SW-803) but NO code ever read it back — the bar rendered as
+             * a bare strip. Wine comctl32 status.c paints sunken cells;
+             * we follow the same visual model (flat face, groove borders,
+             * text per part). sb_partx[] holds RIGHT edges (SB_SETPARTS). */
+            MwChild* sc = &g_child[i];
+            mwb_fill(&g_surf, x, y, w, h, 0xC0C0C0);
+            mwb_fill(&g_surf, x, y, w, 1, 0x808080);
+            mwb_fill(&g_surf, x, y + h - 1, w, 1, 0xFFFFFF);
+            int cx = x + 2;
+            int nparts = (sc->sb_parts > 0 && sc->sb_parts <= 4) ? sc->sb_parts : 1;
+            for (int p = 0; p < nparts; p++) {
+                int right = (p == nparts - 1) ? (x + w - 2)
+                          : ((sc->sb_partx[p] > 2 && sc->sb_partx[p] < w - 2)
+                             ? x + sc->sb_partx[p] : cx + (w - 4) / nparts);
+                int pw = right - cx;
+                if (pw < 8) { cx = right + 2; continue; }
+                mwb_fill(&g_surf, cx, y + 1, pw, h - 2, 0xD4D0C8);
+                mwb_fill(&g_surf, cx, y + 1, 1, h - 2, 0x808080);
+                mwb_fill(&g_surf, cx, y + 1, pw, 1, 0x808080);
+                char t8[170];
+                w3_w16_to_utf8z(sc->sb_text[p], t8, sizeof(t8));
+                if (t8[0]) {
+                    if (mw_ft_ready()) mw_ft_text_at(&g_surf, cx + 4, y + 3, t8,
+                                                     0x000000, 0, 12);
+                    else mwb_text8(&g_surf, cx + 4, y + 4, t8, 0x000000, 1);
+                }
+                cx = right + 2;
             }
         } else if (!strcmp(g_child[i].cls, "TOOLBAR") && g_child[i].tb_nbtn > 0) {
             /* SW-1520 raised button row; SW-1583 real art: when the guest set
@@ -24205,6 +24299,7 @@ static void mw_engine_paint_children(void* hwnd) {
                  hwnd, nchild, band,
                  ({ int _n=0; for (int i=0;i<MW_CHILD_MAX;i++) if (g_child[i].live) _n++; _n; }));
         mw_surface_dump("UpdateWindow");
+        mw_paintseq_dump("C_after_children");
     }
 }
 /* ---- SW-1310 (GFX-2 G2-1): multi-size built-in faces driving BOTH metrics
