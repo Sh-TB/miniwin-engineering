@@ -22574,7 +22574,13 @@ __attribute__((ms_abi)) void* mw_CreateWindowExW(uint32_t exstyle, const void* c
      * Windows fails with ERROR_TLW_WITH_WSCHILD (1406). The old fall-through
      * returned MW_GUI_HWND, colliding the child with the main window (the
      * puzzles statusbar: create->destroy tore down the MAIN window -> early
-     * teardown -> use-after-free). Guests handle NULL statusbars fine. */
+     * teardown -> use-after-free). Guests handle NULL statusbars fine.
+     * NOTE M162: a frame-inheritance shim was tried here for procexp64's
+     * NULL-parent ScrollBar/Static children and REINTRODUCED exactly the
+     * create->destroy-teardown crash SW-1326 fixed (procexp 139 again).
+     * REVERTED; the correct fix is engine-side pane-handle resolution so
+     * procexp's wrapper reads a non-NULL [this+0x10] — not a semantic change
+     * to CreateWindowEx. */
     if ((style & 0x40000000u) && !parent) {
         mw_SetLastError(1406); /* ERROR_TLW_WITH_WSCHILD */
         MW_TRACE("CreateWindowExW(ex=0x%x style=0x%x cls=%p) WS_CHILD without parent -> NULL (1406, SW-1326)",
@@ -22738,6 +22744,17 @@ __attribute__((ms_abi)) void* mw_CreateWindowExA(uint32_t exstyle, const void* c
      * the main window itself -> full early teardown -> use-after-free crash
      * (blackbox + every sgtatham puzzle, RVA 0x124e0 getter on freed fe).
      * The guests already handle a NULL statusbar — NULL is the real answer. */
+    /* SW-1326 (sweep075): WS_CHILD without a parent is invalid — real
+     * Windows fails the call with ERROR_TLW_WITH_WSCHILD (1406). The old
+     * fall-through returned MW_GUI_HWND for such calls, colliding the child
+     * with the MAIN window: the puzzles statusbar create (parent=NULL,
+     * WS_CHILD) got the main window's HWND, its DestroyWindow then tore down
+     * the main window itself -> full early teardown -> use-after-free crash
+     * (blackbox + every sgtatham puzzle, RVA 0x124e0 getter on freed fe).
+     * The guests already handle a NULL statusbar — NULL is the real answer.
+     * M162: a frame-inheritance shim was tried for procexp64's NULL-parent
+     * ScrollBar/Static children and reintroduced this teardown crash —
+     * REVERTED (see the W variant note). */
     if ((style & 0x40000000u) && !parent) {
         mw_SetLastError(1406); /* ERROR_TLW_WITH_WSCHILD */
         MW_TRACE("CreateWindowExA(ex=0x%x style=0x%x cls=%p) WS_CHILD without parent -> NULL (1406, SW-1326)",
@@ -25112,6 +25129,16 @@ static long long mw_gui_send_create(void) {
              * pointer for 0x81 and 0x01 is what real Windows passes. */
             long long n1 = dp(MW_GUI_HWND, 0x0081u, 0, (long long)(intptr_t)cs); /* WM_NCCREATE */
             if (!n1) { MW_TRACE("[GUI] WM_NCCREATE=FALSE -> cancel (SW-1380)"); g_wm_create_depth--; return -1; }
+            /* M162: re-resolve the proc AFTER WM_NCCREATE. Real Win32 routes
+             * EVERY message through the window's CURRENT wndproc, and ATL/WTL
+             * guests (procexp/autoruns/rammap — StartWindowProc) install their
+             * real dispatcher via SetWindowLongPtrW(GWLP_WNDPROC) from INSIDE
+             * the WM_NCCREATE delivery. The old code kept the stale class-proc
+             * pointer, so WM_NCCALCSIZE/WM_CREATE went back to StartWindowProc,
+             * whose one-shot create-record was already consumed: it returned 0
+             * with ZERO API calls, OnCreate never ran, and the whole client UI
+             * stayed engine-gray. */
+            dp = mw_window_proc(MW_GUI_HWND);
             dp(MW_GUI_HWND, 0x0083u, 0, 0); /* WM_NCCALCSIZE (SW-1335 params) */
             r = dp(MW_GUI_HWND, 0x0001u, 0, (long long)(intptr_t)cs); /* WM_CREATE */
         }
@@ -25159,6 +25186,9 @@ static long long mw_gui_send_create_h(void* hwnd, void* parent, uint32_t ctl_id)
                  * (WM_NCCREATE -> WM_NCCALCSIZE -> WM_CREATE, see above). */
                 long long n1 = dp(hwnd, 0x0081u, 0, (long long)MW32_CS32_VA); /* WM_NCCREATE */
                 if (!n1) { MW_TRACE("[GUI] WM_NCCREATE[nested %p]=FALSE -> cancel (SW-1380)", hwnd); g_wm_create_depth--; return -1; }
+                /* M162: re-resolve after WM_NCCREATE — ATL StartWindowProc
+                 * installs the real dispatcher there; see mw_gui_send_create. */
+                dp = mw_window_proc(hwnd);
                 dp(hwnd, 0x0083u, 0, 0); /* WM_NCCALCSIZE */
                 r = dp(hwnd, 0x0001u, (long long)(uintptr_t)ctl_id, (long long)MW32_CS32_VA); /* WM_CREATE, wParam=id for children */
             } else r = 0;
