@@ -1037,6 +1037,14 @@ __attribute__((ms_abi)) long long mw_winapi_optional_stub(long long a, long long
  * returned 0 = version 0.0, which the guest treated as an ancient comctl.
  * Real XP x64 comctl32 is 5.82 (the 4.70+ contract MFC expects). */
 typedef struct { uint32_t cbSize, dwMajor, dwMinor, dwBuildNumber; wchar_t szCSDVersion[128]; } MwDllVersionInfo;
+/* M160 KE-15: wine builtins probe wine_get_version() and DEREF the result —
+ * winver and explorer both died at the anonymous optional-stub fallback
+ * (which returned 0 -> guest printed/derefed NULL, si_addr=0x0). Real
+ * contract: `const char * CDECL wine_get_version(void)` — a FUNCTION
+ * returning a static version string (wine <= 9.x format "MAJOR.MINOR"). */
+__attribute__((ms_abi)) const char* mw_wine_get_version(void) {
+    return "9.0"; /* same plane the engine reports to wine-builtin probes */
+}
 __attribute__((ms_abi)) long long mw_DllGetVersion(MwDllVersionInfo* vi) {
     if (!vi || vi->cbSize < 20) return 0x80004005u; /* E_FAIL-ish honest guard */
     /* M152: the engine emulates Windows 10 (MINWIN_OSVER=10.0), but this
@@ -1388,6 +1396,12 @@ __attribute__((ms_abi)) void* mw_GetProcAddress(void* module, const char* name) 
             if (name && strcmp(name, "DllGetVersion") == 0) {
                 MW_TRACE("  -> DllGetVersion (Win10 6.10 model)");
                 return mw_pseudo_export_stub(module, (void*)&mw_DllGetVersion);
+            }
+            if (name && strcmp(name, "wine_get_version") == 0) {
+                /* M160 KE-15: winver + explorer crashed on the anonymous
+                 * stub — a real string-returning function instead. */
+                MW_TRACE("  -> wine_get_version (static string model)");
+                return mw_pseudo_export_stub(module, (void*)&mw_wine_get_version);
             }
             /* SW-1102f: the anonymous-stub fallback was INVISIBLE in traces —
              * procexp64's I_QueryTagInformation resolved here silently and its
@@ -23749,6 +23763,16 @@ static void mw_engine_paint_children(void* hwnd) {
         if (y < fy) { h -= fy - y; y = fy; }
         if (x + w > fx + fw) w = fx + fw - x;
         if (y + h > fy + fh) h = fy + fh - y;
+        /* M160 KE-19: children never paint into the NC menu band. Wine clips
+         * WM_PAINT to the client rect, which begins BELOW the band; regedit's
+         * late-created children claimed band rows and erased the left menu
+         * items progressively (frame evidence: frame0 'Help' only, frame9
+         * 'Favourites Help' — items vanished left-to-right as children were
+         * created). */
+        if (band && fy == 0 && fh >= g_surf.h && y < band) {
+            h -= band - y; y = band;
+            if (h <= 0) continue;
+        }
         if (w <= 0 || h <= 0) continue;
         /* label from the UTF-16 store — SW-1627c: encode as UTF-8 so the
          * FreeType path can draw non-ASCII labels (CJK/©/…) instead of
@@ -44261,11 +44285,89 @@ __attribute__((ms_abi)) void mw_SHGetSettings(void* psf, uint32_t mask) {
     MW_TRACE("SHGetSettings(mask=0x%x) -> all-false shell state", mask);
 }
 /* shell32 — ShellAboutW: modal auto-OK under the engine dialog model */
+/* M160 KE-16: ShellAbout is the ENTIRE body of wine's winver.exe — the
+ * old auto-dismiss made winver exit(1) invisible. Render a real dialog
+ * bitmap (M148 dialog model) including the wine_get_version footer that
+ * wine builds ("Windows 10.0 ... / Wine 9.0"), wait for the user. */
 __attribute__((ms_abi)) int mw_ShellAboutW(void* hwnd, const wchar_t* app,
         const wchar_t* other, void* icon) {
     (void)hwnd; (void)icon;
-    MW_TRACE("ShellAboutW('%ls' / '%ls') auto-dismissed", app, other);
+    char a8[256] = { 0 }, o8[1024] = { 0 }, body[1400];
+    if (app) w3_w16_to_utf8z((const uint16_t*)app, a8, sizeof(a8));
+    if (other) w3_w16_to_utf8z((const uint16_t*)other, o8, sizeof(o8));
+    snprintf(body, sizeof(body), "%s\n%s\n\nMicrosoft Windows 10.0 (MiniWin engine)\nWine %s",
+             a8, o8, mw_wine_get_version());
+    MW_TRACE("ShellAboutW('%s' / '%s') -> visible dialog", a8, o8);
+    mw_dialog_write_bmp(a8[0] ? a8 : "About", body, 0 /* MB_OK face */);
     return 1;
+}
+__attribute__((ms_abi)) int mw_ShellAboutA(void* hwnd, const char* app,
+        const char* other, void* icon) {
+    (void)hwnd; (void)icon;
+    char body[1400];
+    snprintf(body, sizeof(body), "%s\n%s\n\nMicrosoft Windows 10.0 (MiniWin engine)\nWine %s",
+             app ? app : "", other ? other : "", mw_wine_get_version());
+    MW_TRACE("ShellAboutA('%s' / '%s') -> visible dialog", app ? app : "", other ? other : "");
+    mw_dialog_write_bmp(app && app[0] ? (char*)app : "About", body, 0);
+    return 1;
+}
+/* ---- M160 KE-17: explorer shell-init + win32u loader imports ----
+ * Honest minimal contracts; the goal is unblocking wine's explorer.exe
+ * bootstrap (win32u.dll t0..t3 + shell probing APIs), not full shell
+ * emulation. */
+__attribute__((ms_abi)) long long mw_LdrDisableThreadCalloutsForDll(void* h) {
+    (void)h; return 0; /* STATUS_SUCCESS */
+}
+__attribute__((ms_abi)) long long mw_LdrGetDllHandle(const uint16_t* base, uint32_t* len,
+        void* ustr, void** out) {
+    if (out) *out = NULL; /* honest: no image-list handles for raw unicode dll names */
+    return 0;
+}
+__attribute__((ms_abi)) long long mw_NtQueryVirtualMemory_min(void* proc, void* addr,
+        long cls, void* info, unsigned long len, unsigned long* ret, unsigned long* old) {
+    (void)proc; (void)addr; (void)info; (void)len; (void)ret; (void)old;
+    return 0xC0000003LL; /* STATUS_INVALID_INFO_CLASS — honest: no VM-map exposure */
+}
+__attribute__((ms_abi)) void* mw_RtlFindExportedRoutineByName(void* ldr, const char* name) {
+    (void)ldr;
+    MW_TRACE("RtlFindExportedRoutineByName('%s') -> optional stub", name ? name : "?");
+    return (void*)&mw_winapi_optional_stub; /* callable, honest no-op */
+}
+__attribute__((ms_abi)) int mw_PaintDesktop(void* hdc) {
+    (void)hdc;
+    return 1; /* desktop painted by the engine surface; per-call action none */
+}
+static void* g_shell_window = NULL;
+__attribute__((ms_abi)) int mw_SetShellWindow(void* hwnd) {
+    g_shell_window = hwnd;
+    MW_TRACE("SetShellWindow(hwnd=%p)", hwnd);
+    return 1;
+}
+__attribute__((ms_abi)) void* mw_CreateDesktopW(const uint16_t* name, const uint16_t* dev,
+        void* devmode, uint32_t flags, uint32_t access, void* sa, uint32_t sz, uint32_t* out) {
+    (void)name; (void)dev; (void)devmode; (void)flags; (void)access; (void)sa;
+    if (out) *out = 0;
+    return (void*)(uintptr_t)0x0000deadu; /* stable pseudo desktop handle */
+}
+__attribute__((ms_abi)) int mw_DrawCaptionTempW(void* hwnd, void* hdc, void* rect,
+        uint32_t u, void* hfont, int f) {
+    (void)hwnd; (void)hdc; (void)rect; (void)u; (void)hfont; (void)f;
+    return 1;
+}
+__attribute__((ms_abi)) int mw_EnumDisplaySettingsExW(const uint16_t* dev, uint32_t mode,
+        void* dm, uint32_t flags) {
+    /* single 1024x768x32 mode: mode 0 fills, anything else ends enumeration */
+    if (mode != 0 || !dm) return 0;
+    uint32_t* p = (uint32_t*)dm; /* DEVMODEW layout: dmFields at +0 */
+    memset(dm, 0, 220);
+    p[0] = 0x000c0400u; /* DM_PELSWIDTH|DM_PELSHEIGHT|DM_BITSPERPEL|DM_DISPLAYFREQUENCY */
+    p[16] = 1024; p[17] = 768; p[18] = 32; p[27] = 60;
+    MW_TRACE("EnumDisplaySettingsExW(mode=0) -> 1024x768x32@60");
+    return 1;
+}
+__attribute__((ms_abi)) long long mw_SetThreadDescription(void* h, const uint16_t* desc) {
+    (void)h; (void)desc;
+    return 0; /* S_OK, description not stored */
 }
 /* ole32 — ReadClassStg: no compobj stream under the engine storage model */
 __attribute__((ms_abi)) uint32_t mw_ReadClassStg(void* stg, void* clsid) {
@@ -47673,6 +47775,12 @@ ENTRY("msvcrt.dll", "wctype", mw_wctype),
     ENTRY("KERNEL32.DLL", "LoadLibraryExA", mw_LoadLibraryExA),
     ENTRY("KERNEL32.DLL", "ResolveDelayLoadedAPI",             mw_ResolveDelayLoadedAPI), /* M156 KE-03 delay-load */
     ENTRY("NTDLL.DLL", "LdrResolveDelayLoadedAPI",             mw_ResolveDelayLoadedAPI), /* M156 KE-03 wine parity */
+    /* M160 KE-17: wine12 win32u.dll imports these four at load time —
+     * unresolved t0..t3 crashed explorer's shell init. */
+    ENTRY("NTDLL.DLL", "LdrDisableThreadCalloutsForDll",        mw_LdrDisableThreadCalloutsForDll),
+    ENTRY("NTDLL.DLL", "LdrGetDllHandle",                       mw_LdrGetDllHandle),
+    ENTRY("NTDLL.DLL", "NtQueryVirtualMemory",                  mw_NtQueryVirtualMemory_min),
+    ENTRY("NTDLL.DLL", "RtlFindExportedRoutineByName",          mw_RtlFindExportedRoutineByName),
     /* ---- OPENSRC-7ZIP wave A (TASK-OPENSRC-7ZIP, BUG-052 era) ---- */
     ENTRY("OLEAUT32.DLL", "SysAllocString",                     mw_SysAllocString),
     ENTRY("OLEAUT32.DLL", "SysAllocStringLen",                  mw_SysAllocStringLen),
@@ -49662,6 +49770,14 @@ ENTRY("GDI32.DLL", "GetCharacterPlacementW",                mw_GetCharacterPlace
     ENTRY("ole32.dll", "OleSetClipboard",                        mw_OleSetClipboard),
     ENTRY("SHELL32.DLL", "SHGetSettings",                       mw_SHGetSettings),
     ENTRY("SHELL32.DLL", "ShellAboutW",                         mw_ShellAboutW),
+    ENTRY("SHELL32.DLL", "ShellAboutA",                         mw_ShellAboutA), /* M160 KE-16 winver */
+    /* M160 KE-17: wine explorer.exe shell-init imports */
+    ENTRY("USER32.DLL", "PaintDesktop",                         mw_PaintDesktop),
+    ENTRY("USER32.DLL", "SetShellWindow",                       mw_SetShellWindow),
+    ENTRY("USER32.DLL", "CreateDesktopW",                       mw_CreateDesktopW),
+    ENTRY("USER32.DLL", "DrawCaptionTempW",                     mw_DrawCaptionTempW),
+    ENTRY("USER32.DLL", "EnumDisplaySettingsExW",               mw_EnumDisplaySettingsExW),
+    ENTRY("KERNEL32.DLL", "SetThreadDescription",               mw_SetThreadDescription),
     ENTRY("ole32.dll", "ReadClassStg",                          mw_ReadClassStg),
     ENTRY("ole32.dll", "OleRegGetUserType",                     mw_OleRegGetUserType),
     ENTRY("SHLWAPI.DLL", "SHRegGetValueW",                      mw_SHRegGetValueW),

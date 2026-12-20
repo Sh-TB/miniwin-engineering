@@ -1,0 +1,6 @@
+winver	1	0	0	none	none	winver.exe
+explorer	1	0	0	none	none	explorer.exe
+winver	1	0	0	none	none	winver.exe
+explorer	139	1	0	none	none	explorer.exe
+winver	0	0	1	none	none	winver.exe
+explorer	139	1	0	chose lang=0x0009;	none	explorer.exe
