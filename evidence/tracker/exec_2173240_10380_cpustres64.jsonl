@@ -1,5 +1,0 @@
-{"exec_id":"2173240_10380_cpustres64","app":"cpustres64","ts":"17:32:40","stage":"ARTIFACT_VERIFIED","exe_sha":"85eab30be67a554c","exe":"artifacts/portable/dl/cpustres64.exe"}
-{"exec_id":"2173240_10380_cpustres64","app":"cpustres64","ts":"17:32:42","stage":"DISPLAY_READY","display":":90","xvfb_pid":10409}
-{"exec_id":"2173240_10380_cpustres64","app":"cpustres64","ts":"17:32:43","stage":"PROC_CREATED","launcher_pid":10429,"guest_seen":yes}
-{"exec_id":"2173240_10380_cpustres64","app":"cpustres64","ts":"17:32:58","stage":"CAPTURED","verdict":"WINE_ALIVE_NO_FRAME","fresh":no,"sha1":"fefdd8dc4cdb2812","sha2":"fefdd8dc4cdb2812"}
-{"exec_id":"2173240_10380_cpustres64","app":"cpustres64","ts":"17:33:00","stage":"CLEANUP_DONE","verdict":"WINE_ALIVE_NO_FRAME"}

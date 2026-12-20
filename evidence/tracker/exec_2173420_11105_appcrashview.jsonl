@@ -1,5 +1,0 @@
-{"exec_id":"2173420_11105_appcrashview","app":"appcrashview","ts":"17:34:20","stage":"ARTIFACT_VERIFIED","exe_sha":"a192607d63ffd944","exe":"artifacts/portable/unpacked/appcrashview/AppCrashView.exe"}
-{"exec_id":"2173420_11105_appcrashview","app":"appcrashview","ts":"17:34:22","stage":"DISPLAY_READY","display":":90","xvfb_pid":11140}
-{"exec_id":"2173420_11105_appcrashview","app":"appcrashview","ts":"17:34:23","stage":"PROC_CREATED","launcher_pid":11163,"guest_seen":yes}
-{"exec_id":"2173420_11105_appcrashview","app":"appcrashview","ts":"17:34:37","stage":"CAPTURED","verdict":"WINE_ALIVE_NO_FRAME","fresh":no,"sha1":"e9236c745a5a9449","sha2":"e9236c745a5a9449"}
-{"exec_id":"2173420_11105_appcrashview","app":"appcrashview","ts":"17:34:40","stage":"CLEANUP_DONE","verdict":"WINE_ALIVE_NO_FRAME"}

@@ -1,9 +1,0 @@
-app,exe_sha16,pre_fix,pre_fix_sig,post_fix_rc,post_fix_frames,post_fix_frame_sha16,class,root_cause
-adexplorer64,43203ae51a14,SIGSEGV rc=139,"RVA 0x1da85 mov [rax+8],esi RAX=0; GetDlgItem(1002)->NULL",0,2 (FRAME_STABLE),68cb2eab11c973b7,RECOVERED_SW1682,dialog template children with non-sysclass names were skipped (SW-1682 fix)
-winobj64,,SIGSEGV,"RVA 0x2f175 mov r8,[rax] RAX=0",0,0,none-painted,RECOVERED_SW1682,same skip->GetDlgItem NULL class
-disk2vhd64,,crash,,0,0,none-painted,RECOVERED_SW1682,same class
-tcpview64,(zip 8f90),FRONTIER crash,,1,0,none-painted,RECOVERED_SW1682,same class
-notepad2mod,(zip),FRONTIER crash,,1,0,none-painted,RECOVERED_SW1682,same class
-rammap64,,SIGSEGV in emulated DLL,RIP 0x7fbfecf125dd,1,0,none-painted,RECOVERED_NO_CRASH,DLL-region crash gone; clean exit (pump-timeout class)
-cpustres64,,SIGTRAP,RIP 0x140009e3a,139,0,,OPEN_G2_HEAP,"new sig: RIP 0x20ce093 mov eax,[rbx] in heap region — separate group"
-WinRAR712,7415b18099d4,SIGSEGV,NULL+5 heap path,139,0,,OPEN_G3_HEAPDLL,unchanged: emulated ntdll heap path (SWEEP-130 frontier)

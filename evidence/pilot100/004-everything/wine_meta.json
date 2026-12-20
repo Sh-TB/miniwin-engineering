@@ -1,1 +1,0 @@
-{"side":"wine","alive_after_boot":"yes","best_nonwhite":0.9999,"wine_version":"wine-9.0","prefix":"/home/z/my-project/workspace/wineprefix","boot":"wineboot -u before launch","capture":"x11grab 1024x768"}

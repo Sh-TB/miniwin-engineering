@@ -1,5 +1,0 @@
-{"exec_id":"2172757_7876_desktops64","app":"desktops64","ts":"17:27:57","stage":"ARTIFACT_VERIFIED","exe_sha":"cd88a57f574aa040","exe":"artifacts/portable/dl/desktops64.exe"}
-{"exec_id":"2172757_7876_desktops64","app":"desktops64","ts":"17:27:59","stage":"DISPLAY_READY","display":":90","xvfb_pid":7906}
-{"exec_id":"2172757_7876_desktops64","app":"desktops64","ts":"17:28:01","stage":"PROC_CREATED","launcher_pid":7926,"guest_seen":yes}
-{"exec_id":"2172757_7876_desktops64","app":"desktops64","ts":"17:28:15","stage":"CAPTURED","verdict":"WINE_ALIVE_NO_FRAME","fresh":no,"sha1":"6557d277ffeccfce","sha2":"6557d277ffeccfce"}
-{"exec_id":"2172757_7876_desktops64","app":"desktops64","ts":"17:28:17","stage":"CLEANUP_DONE","verdict":"WINE_ALIVE_NO_FRAME"}
