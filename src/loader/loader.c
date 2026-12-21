@@ -22308,7 +22308,17 @@ static const char* mw_sysclass_name(int c) {
  * x86 guard: guest class procs are raw EIPs under the interpreter — only
  * x64 guest VAs are host-callable, so seeding is x64-only. */
 static void mw_child_seed_class_proc(void* hwnd, const void* cls) {
-    if (!hwnd || !cls || (uintptr_t)cls < 0x10000u) return;
+    /* M163: accept MAKEINTATOM class names (0xC000-0xFFFF). The old
+     * `< 0x10000` skip meant minted children of ATOM-registered guest classes
+     * never got class_proc seeded, so mw_child_send_create_seq never
+     * delivered WM_NCCREATE/WM_CREATE to them. For WTL guests (procexp64:
+     * splitter atom 0xc005, tabview 0xc006, router pane 0xc001) that left
+     * every C++ object's m_hWnd unbound — StartWindowProc only binds it from
+     * inside WM_NCCREATE — so all downstream hWndParent args were NULL, the
+     * engine correctly failed them with 1406 (SW-1326), OnCreate's frame
+     * router returned -1 and the whole frame creation cancelled. Atom classes
+     * resolve through mw_class_proc_by_atom (SW-1512) already. */
+    if (!hwnd || !cls) return;
     if (g_cpu32_active) return;
     void* cp = mw_class_proc_lookup(cls);
     int s = mw_child_slot(hwnd);
@@ -31742,6 +31752,18 @@ __attribute__((ms_abi)) uint32_t mw_NtQuerySystemInformation(uint32_t cls, void*
              * [16]=nice [17]=num_threads [18]=starttime [19]=vsize
              * [20]=rss (pages) */
             uint32_t threads = (uint32_t)(stt[17] > 0 ? stt[17] : 1);
+            /* M163: capacity gate BEFORE any write. /proc can drift between
+             * pass 1 (measured `total`) and this fill pass; the old code
+             * memset+filled the whole entry first and only then checked
+             * `written + entry > total`, so an oversized entry was already
+             * written past the caller's buffer — the concrete heap smash
+             * behind procexp64's "free(): invalid pointer" abort. */
+            {
+                size_t wl0 = strlen(comm) * 2 + 2;
+                if (wl0 > 240) wl0 = 240;
+                uint32_t entry0 = (232 + threads * 80 + (uint32_t)wl0 + 7) & ~7u;
+                if (written + entry0 > total) break;
+            }
             memset(out, 0, 232 + threads * 80 + 256);
             /* SW-1601 (SWEEP-118, ListDLLs64 0x660a decode): the record must
              * use the Win10-1607+ SYSTEM_PROCESS_INFORMATION layout — the
@@ -31814,7 +31836,17 @@ __attribute__((ms_abi)) uint32_t mw_NtQuerySystemInformation(uint32_t cls, void*
              * measured capacity instead of overflowing the heap. */
             if (written + entry > total) break;
             *(uint32_t*)(out + 0) = entry;
-            if (prev_off) *prev_off = entry; /* chain to previous entry */
+            /* M163: the old `if (prev_off) *prev_off = entry;` patched the
+             * PREVIOUS entry's NextEntryOffset with the CURRENT entry's size.
+             * Line above already stores the correct own-size NextEntryOffset
+             * (real Win32 semantics: next = distance to the FOLLOWING entry,
+             * which the physical advance below makes equal to own size). When
+             * two consecutive /proc entries differ in size (thread count or
+             * name length), the patched chain diverged from the physical
+             * layout and walkers landed mid-entry on a phantom — procexp64's
+             * refresh walker read "python"'s name tail as a SYSTEM_PROCESS_
+             * INFORMATION header and jumped to 0x6e006f ("on\0") -> SIGSEGV
+             * RAX=0x6e006f deterministically. */
             prev_off = (uint32_t*)(uintptr_t)out; /* last entry patched to 0 below */
             out += entry;
             written += entry;
