@@ -40571,17 +40571,17 @@ __attribute__((ms_abi)) uint32_t mw_NtOpenKey(void** k, uint32_t access, void* o
      * scheme; miss -> STATUS_OBJECT_NAME_NOT_FOUND. */
     if (k) *k = NULL;
     if (!oa) return 0xC000000D; /* STATUS_INVALID_PARAMETER */
-    const uint16_t* name = *(const uint16_t* const*)((const uint8_t*)oa + 0x10);
-    if (!name) return 0xC000000D;
-    uint16_t ntlen = *(const uint16_t*)((const uint8_t*)oa + 0x10);
-    (void)ntlen;
-    const uint16_t* w = *(const uint16_t* const*)((const uint8_t*)oa + 0x18);
-    if (!w) { /* ObjectName@0x10 is the UNICODE_STRING pointer: len@0, buf@8 */
-        const uint8_t* us = *(const uint8_t* const*)((const uint8_t*)oa + 0x10);
-        if (!us) return 0xC000000D;
-        w = *(const uint16_t* const*)(us + 8);
-        if (!w) return 0xC000000D;
-    }
+    /* M164: oa+0x18 is OBJECT_ATTRIBUTES.Attributes (ULONG, consumed by
+     * value) — the old code dereferenced it as the name buffer pointer and
+     * SIGSEGV'd on 0x40 (OBJ_CASE_INSENSITIVE) before reaching the trace
+     * line. Wine dlls/ntdll/unix/registry.c NtOpenKeyEx reads
+     * attr->ObjectName->Buffer / ->Length and consumes Attributes by value;
+     * the parent key lives at RootDirectory (+0x8). UNICODE_STRING (x64):
+     * Length@0, MaximumLength@2, Buffer@8. */
+    const uint8_t* us = *(const uint8_t* const*)((const uint8_t*)oa + 0x10);
+    if (!us) return 0xC000000D;
+    const uint16_t* w = *(const uint16_t* const*)(us + 8); /* UNICODE_STRING.Buffer */
+    if (!w) return 0xC000000D;
     /* map \Registry\Machine\ -> HKLM\ , \Registry\User\ -> HKU\ */
     static const struct { const char* nt; const char* eng; } pfx[2] = {
         { "\\Registry\\Machine\\", "HKLM\\" },
