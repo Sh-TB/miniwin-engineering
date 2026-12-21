@@ -2198,6 +2198,21 @@ static void mw_trace_shutdown_flush(void) {
  * ISS1-WAVE3B atexit section (mw_ExitProcess calls it before that point,
  * and C23 rejects implicit declarations). Declaration-order fix only. */
 static void w3_run_guest_atexit(void);
+/* M165: ExitProcess freezes the other guest threads BEFORE the guest CRT
+ * teardown runs (Wine dlls/ntdll/loader.c RtlExitUserProcess order:
+ * NtTerminateProcess(0) = kill other threads, THEN LdrShutdownProcess). The
+ * handler parks the thread forever — mw_ExitProcess _exit()s right after,
+ * so there is no resume path (same as real thread termination). */
+static volatile sig_atomic_t g_exitproc_freeze = 0;
+static void mw_exit_freeze_other_threads(void); /* M165: defined at the thread table */
+static void mw_exit_freeze_handler(int sig) {
+    (void)sig;
+    g_exitproc_freeze = 1;
+    for (;;) {
+        struct timespec ts = { 2, 0 };
+        nanosleep(&ts, NULL);
+    }
+}
 
 static void reg_snap_save(void); /* fwd: registry snapshot + SW-1402 regtree export (def ~11470) */
 __attribute__((noreturn)) __attribute__((ms_abi)) void mw_ExitProcess(unsigned int code) {
@@ -2210,6 +2225,20 @@ __attribute__((noreturn)) __attribute__((ms_abi)) void mw_ExitProcess(unsigned i
         MW_TRACE("ExitProcess SUSPICIOUS-CODE %u (0x%x) caller RA=%p — decode against image base", code, code, ra);
     }
     MW_TRACE("ExitProcess(%u)", code);
+    /* M165 (procexp64): Windows ExitProcess TERMINATES every other thread of
+     * the process BEFORE the process detach / CRT teardown runs — Wine
+     * dlls/ntdll/loader.c RtlExitUserProcess: NtTerminateProcess(0, status)
+     * kills all other threads, then LdrShutdownProcess(). The engine used to
+     * run w3_run_guest_atexit() with guest worker threads still alive:
+     * procexp64's process-list refresher (guest 0x14006d370) kept walking
+     * the per-process LIST_ENTRY while the CRT teardown mass-HeapFree'd the
+     * nodes and the walker dereferenced node->Flink == 0 (guest SIGSEGV at
+     * RVA 0x14006d425, exit flickered between 139 and 0). Freeze the other
+     * guest threads first; the engine _exit() follows immediately, so no
+     * resume path is needed (same no-resume hazard as real thread
+     * termination — threads holding locks die holding them, exactly like
+     * NtTerminateProcess). */
+    mw_exit_freeze_other_threads(); /* M165: Wine RtlExitUserProcess order */
     /* SWEEP-118 diag: terminate event + artifact finalization on ExitProcess */
     mw_diag_finalize("exit", (int32_t)code, 0);
     /* SW-1360d: x64 post-run memory dump (MW32_DUMP_VA) — mw_ExitProcess is
@@ -2220,7 +2249,15 @@ __attribute__((noreturn)) __attribute__((ms_abi)) void mw_ExitProcess(unsigned i
      * atexit handlers never run. Flush the installer ground truth explicitly
      * (registry snapshot + regtree export; both no-op when env unset). */
     reg_snap_save();
-    w3_run_guest_atexit();          /* Windows: CRT handlers run before exit */
+    /* M165 (procexp64): Windows ExitProcess does NOT run CRT atexit/static
+     * destructors — Wine dlls/ntdll/loader.c RtlExitUserProcess does
+     * NtTerminateProcess(0, status) (kill other threads) + LdrShutdownProcess()
+     * (DLL detach only), then terminates; and a guest CRT exit() has already
+     * run the handler table by the time it calls ExitProcess. Running
+     * w3_run_guest_atexit() here made procexp64's static destructors re-walk
+     * the process/icon lists its own WM_DESTROY cleanup had already
+     * dismantled (SIGSEGV at guest RVA 0x14006d425 / 0x1400c90be). The
+     * handlers now run in mw_exit (CRT exit contract) instead — patch J. */
     mw_trace_shutdown_flush();
     _exit(code);
 }
@@ -5346,6 +5383,37 @@ typedef struct {
 } MwThread;
 static MwThread g_mw_threads[64];
 static pthread_mutex_t g_mw_threads_mu = PTHREAD_MUTEX_INITIALIZER;
+/* M165 (procexp64): Windows ExitProcess terminates every OTHER thread of the
+ * process before the process detach / CRT teardown runs (Wine
+ * dlls/ntdll/loader.c RtlExitUserProcess: NtTerminateProcess(0, status)
+ * kills all other threads, then LdrShutdownProcess()). The engine used to
+ * run the guest CRT teardown with worker threads still alive; procexp64's
+ * process-list refresher (guest 0x14006d370) then raced the teardown's mass
+ * HeapFree and dereferenced node->Flink == 0 (guest SIGSEGV at RVA
+ * 0x14006d425). Freeze them with SIGUSR1; mw_ExitProcess _exit()s right
+ * after, so there is no resume path (same as real thread termination). */
+static void mw_exit_freeze_other_threads(void) {
+    static int freeze_ready = 0;
+    if (!freeze_ready) {
+        struct sigaction sa;
+        memset(&sa, 0, sizeof(sa));
+        sa.sa_handler = mw_exit_freeze_handler;
+        sigemptyset(&sa.sa_mask);
+        sa.sa_flags = 0;
+        sigaction(SIGUSR1, &sa, NULL);
+        freeze_ready = 1;
+    }
+    g_exitproc_freeze = 1;
+    pthread_t me = pthread_self();
+    pthread_mutex_lock(&g_mw_threads_mu);
+    for (int ti = 0; ti < 64; ti++) {
+        if (!g_mw_threads[ti].used || g_mw_threads[ti].done) continue;
+        if (pthread_equal(g_mw_threads[ti].pt, me)) continue;
+        pthread_kill(g_mw_threads[ti].pt, SIGUSR1);
+        MW_TRACE("ExitProcess freeze other-thread tid=%u", g_mw_threads[ti].win_tid);
+    }
+    pthread_mutex_unlock(&g_mw_threads_mu);
+}
 static pthread_mutex_t t_exit_mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t t_exit_cv = PTHREAD_COND_INITIALIZER;
 static __thread MwThread* t_cur_thread;
@@ -8317,6 +8385,14 @@ __attribute__((ms_abi)) void* mw__localtime64(const time_t* t) {
 /* Misc */
 __attribute__((ms_abi)) void mw_exit(int code) {
     MW_TRACE("exit(%d)", code);
+    /* M165: Windows CRT exit() runs the atexit/static-destructor table FIRST
+     * (before stdio termination and ExitProcess). The engine captures the
+     * guest's atexit/_onexit registrations (mw_atexit/mw__onexit), so this is
+     * the faithful place to run them — NOT inside mw_ExitProcess (Windows
+     * ExitProcess never runs them; Wine dlls/ntdll/loader.c
+     * RtlExitUserProcess = NtTerminateProcess(0) + LdrShutdownProcess only).
+     * w3_run_guest_atexit is forward-declared above (ISS1-WAVE3B). */
+    w3_run_guest_atexit();
     fflush(stdout);
     fflush(stderr);
     exit(code);
@@ -9912,6 +9988,46 @@ static int w3_is_guarded(void* p) {
     int s = w3_reg_find(p);
     return s >= 0 && (g_alloc_reg[s].size >> 32);
 }
+/* M165: freed-block quarantine — see mw_HeapFree. NT-heap-like lifetime:
+ * freed contents stay readable; oldest entries are released (FIFO) once the
+ * quarantine exceeds MW_HEAP_QUAR_MAX_BYTES so refresh loops reclaim. */
+#define MW_HEAP_QUAR_MAX_BYTES (8u << 20)
+static void** g_heap_quar = NULL;
+static size_t g_heap_quar_n = 0, g_heap_quar_cap = 0, g_heap_quar_bytes = 0;
+static pthread_mutex_t g_heap_quar_mu = PTHREAD_MUTEX_INITIALIZER;
+static int mw_heap_quarantine_contains(const void* p) {
+    pthread_mutex_lock(&g_heap_quar_mu);
+    for (size_t qi = 0; qi < g_heap_quar_n; qi++)
+        if (g_heap_quar[qi] == p) { pthread_mutex_unlock(&g_heap_quar_mu); return 1; }
+    pthread_mutex_unlock(&g_heap_quar_mu);
+    return 0;
+}
+static void mw_heap_quarantine_push(void* p) {
+    pthread_mutex_lock(&g_heap_quar_mu);
+    size_t sz = malloc_usable_size(p);
+    if (!g_heap_quar) {
+        g_heap_quar_cap = 1024;
+        g_heap_quar = (void**)malloc(g_heap_quar_cap * sizeof(void*));
+        if (!g_heap_quar) { pthread_mutex_unlock(&g_heap_quar_mu); free(p); return; } /* honest fallback: free now */
+    }
+    if (g_heap_quar_n == g_heap_quar_cap) {
+        size_t nc = g_heap_quar_cap * 2;
+        void** nq = (void**)realloc(g_heap_quar, nc * sizeof(void*));
+        if (!nq) { pthread_mutex_unlock(&g_heap_quar_mu); free(p); return; }
+        g_heap_quar = nq;
+        g_heap_quar_cap = nc;
+    }
+    g_heap_quar[g_heap_quar_n++] = p;
+    g_heap_quar_bytes += sz;
+    while (g_heap_quar_bytes > MW_HEAP_QUAR_MAX_BYTES && g_heap_quar_n > 1) {
+        void* old = g_heap_quar[0];
+        g_heap_quar_bytes -= malloc_usable_size(old);
+        memmove(&g_heap_quar[0], &g_heap_quar[1], (g_heap_quar_n - 1) * sizeof(void*));
+        g_heap_quar_n--;
+        free(old);
+    }
+    pthread_mutex_unlock(&g_heap_quar_mu);
+}
 __attribute__((ms_abi)) void* mw_HeapAlloc(void* heap, uint32_t flags, size_t size) {
     if (mw32_mode()) {
         /* SW-1281: arena32 bump (x86 reachability); HeapFree is a no-op */
@@ -10021,6 +10137,17 @@ __attribute__((ms_abi)) int mw_HeapFree(void* heap, uint32_t flags, void* p) {
     int tracked = (rf >= 0);
     size_t exp = tracked ? (g_alloc_reg[rf].size & ~0x100000000ull) : 0;
     if (sz < 32 || (sz & 7) || sz > (1ull << 40) || !tracked) {
+        /* M165: double HeapFree of an already-quarantined block. Real NT heap
+         * does not recycle freed blocks immediately, so guests with latent
+         * double-frees survive on Windows (the freed block sits on a freelist
+         * and the second free is benign); the engine quarantine has the same
+         * effect — but the old trap+exit(4) turned the newly visible double
+         * free into a frame-1 death (procexp64 run16 exit=4 at 1 frame).
+         * Tolerate, like an NT-heap freelist re-free. */
+        if (mw_heap_quarantine_contains(p)) {
+            MW_TRACE("HeapFree double-free quarantined %p -> tolerated", p);
+            return 1;
+        }
         w3_trap_bad_free(p, "HeapFree");
     }
     if (exp && sz < exp) {
@@ -10040,7 +10167,18 @@ __attribute__((ms_abi)) int mw_HeapFree(void* heap, uint32_t flags, void* p) {
         _exit(5);
     }
     w3_reg_del(p);
-    free(p);
+    /* M165 (procexp64): Windows NT heap parks freed blocks on free lists and
+     * their CONTENTS survive until the block is reused; glibc free() recycles
+     * immediately, so guest code that re-reads a freed structure after free
+     * (procexp64's exit-time static destructors re-walk the process list
+     * 0x14006d370 and the icon list 0x1400c90b0 that its own WM_DESTROY
+     * cleanup already freed) observes clobbered links (node->Flink == 0) and
+     * faults — SIGSEGV at guest RVA 0x14006d425 / 0x1400c90be. Real Windows
+     * masks exactly this class of guest bug with its lazier heap. Quarantine
+     * freed blocks (contents stay intact); release the oldest entries only
+     * when the quarantine exceeds its cap, so steady-state refresh loops
+     * (procexp frees its old list every cycle) still reclaim. */
+    mw_heap_quarantine_push(p);
     return 1;
 }
 __attribute__((ms_abi)) size_t mw_HeapSize(void* heap, uint32_t flags, void* p) {
@@ -13180,6 +13318,44 @@ static void mw_reg_seed_windows(void) {
             mw_RegSetValueExW(hk, (const wchar_t*)mw_seed_w(wname, MW_REG_VALN, "DefaultPassword"), 0, 1u,
                               mw_seed_w(wstr, MW_REG_VALN, ""), 2);
             MW_TRACE("reg seed: Winlogon skeleton seeded");
+        }
+    }
+    /* M165 (procexp64): ProfileList — procexp64's user-profile cache builder
+     * (guest 0x140012fb0) opens HKLM\Software\Microsoft\Windows NT\
+     * CurrentVersion\ProfileList via dynamically-resolved NtOpenKey, reads
+     * Flags + ProfileImagePath per per-SID subkey and EqualSid-matches the
+     * token user; only a match stores the cache entry (global 0x1401904e8,
+     * +8 = the SID string) that the HKCU name helper (0x140004b4d)
+     * unconditionally SysAllocString's. With the key absent the walk aborted
+     * (NtOpenKey -> STATUS_OBJECT_NAME_NOT_FOUND, RegOpenKeyExW(miss)
+     * ERROR_FILE_NOT_FOUND), the global stayed NULL and the helper crashed
+     * the engine in mw_SysAllocString on guest pointer 0x8 (NULL+8). Real
+     * Windows ships ProfileList\<sid> for every profile (Flags REG_DWORD,
+     * ProfileImagePath REG_EXPAND_SZ); seed the engine session user's entry —
+     * SID string must equal g_mw_user_sid (S-1-5-21-100-456-306-1000). */
+    if (mw_RegOpenKeyExW((void*)0x80000002u, (const wchar_t*)mw_seed_w(wsub, MW_REG_PATHN,
+            "Software\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList"), 0, 0, &hk) != 0) {
+        if (mw_RegCreateKeyExW((void*)0x80000002u, (const wchar_t*)wsub, 0, NULL, 0, 0, NULL, &hk, NULL) == 0) {
+            MW_TRACE("reg seed: ProfileList root seeded");
+        }
+    }
+    /* NOTE the lowercase "Software" — mw_NtOpenKey composes its delegation
+     * path from the verbatim NT tail ("\Registry\Machine\Software\..."),
+     * and the SW-1552 ancestor materialization compares paths BYTE-exact, so
+     * an uppercase "SOFTWARE" seed (advapi32 style) would not be recognized
+     * as the parent of the composed path. mw_reg_find_path itself is
+     * case-insensitive, so advapi32 "SOFTWARE\..." opens keep working. */
+    if (mw_RegOpenKeyExW((void*)0x80000002u, (const wchar_t*)mw_seed_w(wsub, MW_REG_PATHN,
+            "Software\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\S-1-5-21-100-456-306-1000"),
+            0, 0, &hk) != 0) {
+        if (mw_RegCreateKeyExW((void*)0x80000002u, (const wchar_t*)wsub, 0, NULL, 0, 0, NULL, &hk, NULL) == 0) {
+            uint32_t pl_flags = 0;
+            const char* ppath = "%SystemDrive%\\Users\\user";
+            mw_RegSetValueExW(hk, (const wchar_t*)mw_seed_w(wname, MW_REG_VALN, "Flags"), 0, 4u /* REG_DWORD */,
+                              (const uint8_t*)&pl_flags, 4);
+            mw_RegSetValueExW(hk, (const wchar_t*)mw_seed_w(wname, MW_REG_VALN, "ProfileImagePath"), 0, 2u /* REG_EXPAND_SZ */,
+                              mw_seed_w(wstr, MW_REG_VALN, ppath), (uint32_t)(strlen(ppath) + 1) * 2);
+            MW_TRACE("reg seed: ProfileList session-user entry seeded");
         }
     }
 
@@ -37800,9 +37976,15 @@ __attribute__((ms_abi)) int mw_WritePrivateProfileStringW(const uint16_t* app, c
     MW_TRACE("WritePrivateProfileStringW accepted v1");
     return 1;
 }
-__attribute__((ms_abi)) int32_t mw_RegEnumKeyW(void* key, uint32_t idx, char* name, uint32_t namelen) {
+/* M165: RegEnumKeyW is the WIDE variant — Wine dlls/advapi32/registry.c
+ * RegEnumKeyW(HKEY,DWORD,LPWSTR,DWORD) -> RegEnumKeyExW(...). The old ANSI
+ * delegation wrote narrow bytes (+ NUL) into the guest's UTF-16 buffer;
+ * procexp64's ProfileList walk then opened the garbled name 'S152-0-5-0-00'
+ * instead of 'S-1-5-21-100-456-306-1000' and its profile-cache entry
+ * (global 0x1401904e8) never got stored. */
+__attribute__((ms_abi)) int32_t mw_RegEnumKeyW(void* key, uint32_t idx, wchar_t* name, uint32_t namelen) {
     uint32_t cap = namelen;
-    return mw_RegEnumKeyExA(key, idx, name, &cap, NULL, NULL, NULL, NULL);
+    return mw_RegEnumKeyExW(key, idx, name, &cap, NULL, NULL, NULL, NULL);
 }
 __attribute__((ms_abi)) void* mw_OpenServiceW(void* scm, const uint16_t* name, uint32_t access) {
     (void)scm; (void)access;
@@ -40591,6 +40773,35 @@ __attribute__((ms_abi)) uint32_t mw_NtOpenKey(void** k, uint32_t access, void* o
     size_t n = 0;
     for (; w[n] && n + 1 < sizeof(ascii); n++) ascii[n] = (char)w[n];
     ascii[n] = 0;
+    /* M165: RootDirectory (OA+0x08) is the PARENT key handle; ObjectName is
+     * then RELATIVE to it. Wine dlls/ntdll/unix/registry.c NtOpenKeyEx sends
+     * req->parent = wine_server_obj_handle(attr->RootDirectory) plus
+     * attr->ObjectName verbatim (Attributes consumed by value). procexp64's
+     * ProfileList walk opens each S-1-5-... subkey exactly this way (parent
+     * = the ProfileList handle from the previous open); the old
+     * absolute-only mapping answered OBJECT_NAME_NOT_FOUND and the walk
+     * aborted, leaving the profile cache global (0x1401904e8) NULL and
+     * crashing the guest in mw_SysAllocString on NULL+8. */
+    void* rootdir = *(void* const*)((const uint8_t*)oa + 0x8);
+    uintptr_t rdv = (uintptr_t)rootdir;
+    if (rootdir && ((rdv & 0xFFFF0000u) == MW_REGKEY_BASE ||
+                    (rdv >= 0x80000000u && rdv <= 0x80000006u))) {
+        int ri = mw_reg_slot(rootdir);
+        if (ri < 0) return 0xC000000D;
+        uint16_t rpath[MW_REG_PATHN];
+        uint32_t kk = mw_reg_wcopy(rpath, g_reg[ri].path, MW_REG_PATHN);
+        const uint16_t* rel = w;
+        if (rel[0] == 0x5Cu) rel++; /* tolerate leading '' on the relative name */
+        if (kk + 1 >= MW_REG_PATHN) return 0xC000000D;
+        rpath[kk++] = 0x5Cu;
+        for (; *rel && kk + 1 < MW_REG_PATHN; rel++, kk++) rpath[kk] = *rel;
+        rpath[kk] = 0;
+        MW_TRACE("NtOpenKey(rel '%s' under slot %d)", ascii, ri);
+        int fi = mw_reg_find_path(rpath);
+        if (fi < 0) return 0xC0000034; /* STATUS_OBJECT_NAME_NOT_FOUND */
+        mw32_out_handle(k, (uint32_t)(MW_REGKEY_BASE | (uintptr_t)(fi + 1))); /* SW-1559 */
+        return 0; /* STATUS_SUCCESS */
+    }
     const char* tail = NULL;
     const char* mapped = NULL;
     for (int pi = 0; pi < 2; pi++) {
@@ -41957,15 +42168,10 @@ static uint32_t mw_reg_del_tree_w(void* key, const uint16_t* sub) {
         if (r != 0) return r;
     }
     for (;;) {
-        char name[256];
-        r = (uint32_t)mw_RegEnumKeyW(hk, 0, name, 256);
+        uint16_t cname[256];
+        r = (uint32_t)mw_RegEnumKeyW(hk, 0, (wchar_t*)cname, 256);
         if (r != 0) break;
-        {
-            uint16_t wname[256]; size_t i = 0;
-            for (; i + 1 < 256 && name[i]; i++) wname[i] = (uint16_t)(uint8_t)name[i];
-            wname[i] = 0;
-            mw_reg_del_tree_w(hk, wname); /* recurse depth-first */
-        }
+        mw_reg_del_tree_w(hk, cname); /* recurse depth-first */
     }
     r = 0;
     if (sub && sub[0]) {
