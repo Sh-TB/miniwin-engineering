@@ -26174,16 +26174,21 @@ static void mw_surface_dump(const char* kind) {
         fr.px = g_surf.px; fr.w = g_surf.w; fr.h = g_surf.h;
     } else {
         fr.px = frpx;
-        /* SWEEP-034: MODERN chrome (Win10-class; was classic 3D gray/navy).
-         * Flat F0F0F0 face, 1px 646464 border, flat accent caption. */
-        mwb_fill(&fr, 0, 0, FW, FH, MW_FACE_RGB);          /* whole frame face */
-        mwb_fill(&fr, 0, 0, FW, 1, MW_BORDER_RGB);         /* flat border */
-        mwb_fill(&fr, 0, 0, 1, FH, MW_BORDER_RGB);
-        mwb_fill(&fr, 0, FH - 1, FW, 1, MW_BORDER_RGB);
-        mwb_fill(&fr, FW - 1, 0, 1, FH, MW_BORDER_RGB);
-        mwb_fill(&fr, 0, CAP - 1, FW, 1, MW_ACCENT_RGB);   /* caption bottom edge */
-        /* caption: flat accent (was 0x0A246A navy) */
-        mwb_fill(&fr, B, 0, FW - 2 * B, CAP - 1, MW_ACCENT_RGB);
+        /* M164: CLASSIC Win9x chrome (the SWEEP-034 Win10-class face retired).
+         * Wine dlls/user32/nonclient.c (wine-1.4.1) model: NC_DrawCaptionBar
+         * fills the caption solid GetSysColor(COLOR_ACTIVECAPTION) (classic
+         * navy 000080, white text); sys buttons DrawFrameControl(DFC_CAPTION,
+         * DFCS_CAPTIONMIN/MAX/CLOSE) = BTNFACE C0C0C0 raised squares with
+         * black glyphs; frame ring on BTNFACE with white/BTNSHADOW bevels. */
+        uint32_t cface = 0xC0C0C0u, clight = 0xFFFFFFu, cdark = 0x808080u;
+        mwb_fill(&fr, 0, 0, FW, FH, cface);                /* BTNFACE frame */
+        mwb_fill(&fr, 0, 0, FW, 1, clight);                /* raised bevel */
+        mwb_fill(&fr, 0, 0, 1, FH, clight);
+        mwb_fill(&fr, 0, FH - 1, FW, 1, cdark);
+        mwb_fill(&fr, FW - 1, 0, 1, FH, cdark);
+        mwb_fill(&fr, 0, CAP - 1, FW, 1, cdark);           /* caption bottom edge */
+        /* caption: solid COLOR_ACTIVECAPTION (classic navy) */
+        mwb_fill(&fr, B, 0, FW - 2 * B, CAP - 1, 0x000080u);
         /* window icon (16x16) in the caption */
         MwIconSlot* wico = mw_icon_lookup(g_wicon_small);
         if (!wico) wico = mw_icon_lookup(g_wicon_big);
@@ -26249,24 +26254,32 @@ static void mw_surface_dump(const char* kind) {
             else { snprintf(tu8, sizeof(tu8), "%s", t8); } /* VERSIONINFO fallback */
             if (tu8[0]) mwb_text8(&fr, B + 5 + 18 + 3, (CAP - 8 * tsc) / 2, tu8, 0xFFFFFF, tsc);
         }
-        /* caption buttons: minimize / maximize / close — flat modern (SWEEP-034) */
-        int bx = FW - B - 26 * 3 - 2;
-        for (int k = 0; k < 3; k++) {
-            int x0 = bx + k * 26;
-            mwb_fill(&fr, x0, 4, 22, 17, MW_BTNFACE_RGB);       /* flat button face */
-            mwb_fill(&fr, x0, 4, 22, 1, MW_BTNBORDER_RGB);
-            mwb_fill(&fr, x0, 20, 22, 1, MW_BTNBORDER_RGB);
-            mwb_fill(&fr, x0, 4, 1, 17, MW_BTNBORDER_RGB);
-            mwb_fill(&fr, x0 + 21, 4, 1, 17, MW_BTNBORDER_RGB);
-            if (k == 0) {                                  /* minimize _ */
-                mwb_fill(&fr, x0 + 6, 15, 10, 2, MW_TEXT_RGB);
-            } else if (k == 1) {                           /* maximize [] */
-                mwb_fill(&fr, x0 + 6, 7, 10, 9, MW_TEXT_RGB);
-                mwb_fill(&fr, x0 + 7, 8, 8, 7, MW_BTNFACE_RGB);
-            } else {                                       /* close X */
-                for (int d = 0; d < 8; d++) {
-                    mwb_set(&fr, x0 + 7 + d, 8 + d, 0xC42B1Cu);
-                    mwb_set(&fr, x0 + 14 - d, 8 + d, 0xC42B1Cu);
+        /* caption buttons: minimize / maximize / close — classic raised
+         * (DrawFrameControl DFC_CAPTION equivalent), 16x14, 2px gaps, close
+         * rightmost, inset 2px from the frame border, vertically centered
+         * in the 30px caption strip (Wine buttonsAreaSize model). */
+        {
+            int bw = 16, bh = 14, by0 = (CAP - bh) / 2 + 1;
+            int bxr = FW - B - 2;
+            for (int k = 0; k < 3; k++) {
+                int x0 = bxr - (3 - k) * (bw + 2);
+                mwb_fill(&fr, x0, by0, bw, bh, cface);
+                mwb_fill(&fr, x0, by0, bw, 1, clight);
+                mwb_fill(&fr, x0, by0, 1, bh, clight);
+                mwb_fill(&fr, x0, by0 + bh - 1, bw, 1, cdark);
+                mwb_fill(&fr, x0 + bw - 1, by0, 1, bh, cdark);
+                uint32_t glyph = 0x000000u;                /* BTNSHADOW */
+                if (k == 0) mwb_fill(&fr, x0 + 4, by0 + bh - 6, 6, 2, glyph);
+                else if (k == 1) {                         /* maximize box */
+                    mwb_fill(&fr, x0 + 3, by0 + 2, 9, 2, glyph);
+                    mwb_fill(&fr, x0 + 3, by0 + 4, 1, 4, glyph);
+                    mwb_fill(&fr, x0 + 11, by0 + 4, 1, 4, glyph);
+                    mwb_fill(&fr, x0 + 3, by0 + 8, 9, 1, glyph);
+                } else {                                   /* close X, 2px stroke */
+                    for (int d = 0; d < 6; d++) {
+                        mwb_fill(&fr, x0 + 3 + d, by0 + 2 + d, 2, 2, glyph);
+                        mwb_fill(&fr, x0 + 10 - d, by0 + 2 + d, 2, 2, glyph);
+                    }
                 }
             }
         }
@@ -26323,9 +26336,18 @@ static void mw_surface_dump(const char* kind) {
 static void mw_nc_paint_frame(void) {
     if (!g_surf.px || g_surf.w < 2 * MW_NC_FRAME + 8 || g_surf.h < MW_NC_FRAME + MW_NC_CAP_H + 8) return;
     int W = g_surf.w, H = g_surf.h;
-    /* SWEEP-034: modern flat chrome (was classic 3D gray + navy caption) */
-    uint32_t face = MW_FACE_RGB, light = 0xFFFFFF, dark = 0x808080, darkest = 0x404040;
-    uint32_t cap = MW_ACCENT_RGB; /* COLOR_ACTIVECAPTION (Win10 accent) */
+    /* M164: classic Win9x chrome (the SWEEP-034 Win10 accent face retired).
+     * Modelled on Wine dlls/user32/nonclient.c (wine-1.4.1, /tmp/wine_nc/
+     * nc141.c): NC_DrawCaptionBar fills the caption solid with
+     * GetSysColor(COLOR_ACTIVECAPTION) — gradient only when the
+     * SPI_GETGRADIENTCAPTIONS flag is set, default classic scheme navy
+     * 000080 with white caption text; the sys buttons occupy
+     * (SM_CXSIZE + 1) each (NC_DrawCaptionBar buttonsAreaSize), drawn
+     * through DrawFrameControl(DFC_CAPTION, DFCS_CAPTIONMIN/MAX/CLOSE)
+     * which renders them as BTNFACE C0C0C0 raised squares (white
+     * top/left, BTNSHADOW 808080 bottom/right) with black glyphs. */
+    uint32_t face = 0xC0C0C0u, light = 0xFFFFFFu, dark = 0x808080u, darkest = 0x404040u;
+    uint32_t cap = 0x000080u;    /* COLOR_ACTIVECAPTION classic navy */
     for (int i = 0; i < MW_NC_FRAME; i++) {
         int t = MW_NC_FRAME - 1 - i;
         mwb_fill(&g_surf, t, t, W - 2 * t, 1, (i == 0) ? light : face);
@@ -26333,10 +26355,10 @@ static void mw_nc_paint_frame(void) {
         mwb_fill(&g_surf, t, t, 1, H - 2 * t, (i == 0) ? light : face);
         mwb_fill(&g_surf, W - 1 - t, t, 1, H - 2 * t, darkest);
     }
-    mwb_fill(&g_surf, 0, 0, W, 1, dark);
-    mwb_fill(&g_surf, 0, 0, 1, H, dark);
-    mwb_fill(&g_surf, 0, H - 1, W, 1, light);
-    mwb_fill(&g_surf, W - 1, 0, 1, H, light);
+    mwb_fill(&g_surf, 0, 0, W, 1, light);
+    mwb_fill(&g_surf, 0, 0, 1, H, light);
+    mwb_fill(&g_surf, 0, H - 1, W, 1, dark);
+    mwb_fill(&g_surf, W - 1, 0, 1, H, dark);
     int cx0 = MW_NC_FRAME, cy0 = MW_NC_FRAME;
     int cw = W - 2 * MW_NC_FRAME, ch = MW_NC_CAP_H;
     mwb_fill(&g_surf, cx0, cy0, cw, ch, cap);
@@ -26363,26 +26385,37 @@ static void mw_nc_paint_frame(void) {
         w3_w16_to_utf8z(g_maintitle, tu8, sizeof(tu8));
         if (tu8[0]) mwb_text8(&g_surf, text_x, cy0 + (ch - 8) / 2, tu8, 0xFFFFFF, 1);
     }
-    /* caption buttons: [_][□][X] at the right end */
-    int bx = cx0 + cw - 3;
-    for (int b = 0; b < 3; b++) {
-        int bx0 = bx - (3 - b) * 16;
-        if (bx0 <= text_x) break;
-        mwb_fill(&g_surf, bx0, cy0 + 3, 15, ch - 6, face);
-        mwb_fill(&g_surf, bx0, cy0 + 3, 15, 1, light);
-        mwb_fill(&g_surf, bx0, cy0 + 3, 1, ch - 6, light);
-        mwb_fill(&g_surf, bx0, cy0 + ch - 4, 15, 1, dark);
-        mwb_fill(&g_surf, bx0 + 14, cy0 + 3, 1, ch - 6, dark);
-        int mx = bx0 + 5, my = cy0 + (ch - 6) / 2 + 2;
-        if (b == 0) mwb_fill(&g_surf, mx, my, 5, 1, darkest);
-        else if (b == 1) { mwb_fill(&g_surf, mx, my - 2, 5, 1, darkest);
-                           mwb_fill(&g_surf, mx, my + 2, 5, 1, darkest);
-                           mwb_fill(&g_surf, mx, my - 2, 1, 5, darkest);
-                           mwb_fill(&g_surf, mx + 4, my - 2, 1, 5, darkest); }
-        else { for (int k = 0; k < 6; k++) {
-                   mwb_set(&g_surf, bx0 + 4 + k, cy0 + ch / 2 - 3 + k, darkest);
-                   mwb_set(&g_surf, bx0 + 9 - k, cy0 + ch / 2 - 3 + k, darkest);
-               } }
+    /* caption buttons: [_][□][X] — classic raised, one (SM_CXSIZE+1) slot
+     * per button (Wine NC_DrawCaptionBar buttonsAreaSize model), glyph via
+     * DrawFrameControl(DFC_CAPTION, DFCS_CAPTIONMIN/MAX/CLOSE) equivalent:
+     * BTNFACE raised square, black BTNSHADOW glyph. [_][□][X] order, close
+     * rightmost, 2px gaps, inset 2px from the frame edge. */
+    {
+        int bw = 16, bh = ch - 6, bgap = 2;
+        int bxr = cx0 + cw - 2;
+        for (int b = 0; b < 3; b++) {
+            int bx0 = bxr - (3 - b) * (bw + bgap);
+            if (bx0 <= text_x) break;
+            int by0 = cy0 + 3;
+            mwb_fill(&g_surf, bx0, by0, bw, bh, face);
+            mwb_fill(&g_surf, bx0, by0, bw, 1, light);
+            mwb_fill(&g_surf, bx0, by0, 1, bh, light);
+            mwb_fill(&g_surf, bx0, by0 + bh - 1, bw, 1, dark);
+            mwb_fill(&g_surf, bx0 + bw - 1, by0, 1, bh, dark);
+            uint32_t glyph = 0x000000u;              /* BTNSHADOW */
+            if (b == 0) mwb_fill(&g_surf, bx0 + 4, by0 + bh - 6, 6, 2, glyph);
+            else if (b == 1) {                        /* maximize box */
+                mwb_fill(&g_surf, bx0 + 3, by0 + 2, 9, 2, glyph);
+                mwb_fill(&g_surf, bx0 + 3, by0 + 4, 1, 4, glyph);
+                mwb_fill(&g_surf, bx0 + 11, by0 + 4, 1, 4, glyph);
+                mwb_fill(&g_surf, bx0 + 3, by0 + 8, 9, 1, glyph);
+            } else {                                  /* close X, 2px stroke */
+                for (int k = 0; k < 6; k++) {
+                    mwb_fill(&g_surf, bx0 + 3 + k, by0 + 2 + k, 2, 2, glyph);
+                    mwb_fill(&g_surf, bx0 + 10 - k, by0 + 2 + k, 2, 2, glyph);
+                }
+            }
+        }
     }
     /* Wagon 22 (2026-10-31): the menu band is NONCLIENT. SW-1520 drew it
      * only inside mw_engine_paint_children (UpdateWindow channel), so any
