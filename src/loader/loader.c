@@ -40527,8 +40527,59 @@ __attribute__((ms_abi)) uint32_t mw_NtCreateKey(void** k, uint32_t access, void*
     return MW_NT_NOT_IMPLEMENTED;
 }
 __attribute__((ms_abi)) uint32_t mw_NtOpenKey(void** k, uint32_t access, void* oa) {
-    (void)k; (void)access; (void)oa;
-    return MW_NT_NOT_IMPLEMENTED;
+    /* M163: real open over the same path-keyed registry the RegOpenKeyExW
+     * layer uses. procexp64's user-profile/SID cache walk (HKLM\...\ProfileList
+     * -> EqualSid against the token user -> global 0x1401904e8) resolves its
+     * keys through dynamically-resolved NtOpenKey; the hard NOT_IMPLEMENTED
+     * stub left the walk ungated, the cache entry never stored, and the first
+     * HKCU display path crashed the engine in mw_SysAllocString on a near-null
+     * guest pointer. OBJECT_ATTRIBUTES (x64): ObjectName@0x10 -> UNICODE_STRING
+     * {len@0, maxlen@2, buffer@8}. NT prefixes map to the engine's HKLM\HKU\
+     * scheme; miss -> STATUS_OBJECT_NAME_NOT_FOUND. */
+    if (k) *k = NULL;
+    if (!oa) return 0xC000000D; /* STATUS_INVALID_PARAMETER */
+    const uint16_t* name = *(const uint16_t* const*)((const uint8_t*)oa + 0x10);
+    if (!name) return 0xC000000D;
+    uint16_t ntlen = *(const uint16_t*)((const uint8_t*)oa + 0x10);
+    (void)ntlen;
+    const uint16_t* w = *(const uint16_t* const*)((const uint8_t*)oa + 0x18);
+    if (!w) { /* ObjectName@0x10 is the UNICODE_STRING pointer: len@0, buf@8 */
+        const uint8_t* us = *(const uint8_t* const*)((const uint8_t*)oa + 0x10);
+        if (!us) return 0xC000000D;
+        w = *(const uint16_t* const*)(us + 8);
+        if (!w) return 0xC000000D;
+    }
+    /* map \Registry\Machine\ -> HKLM\ , \Registry\User\ -> HKU\ */
+    static const struct { const char* nt; const char* eng; } pfx[2] = {
+        { "\\Registry\\Machine\\", "HKLM\\" },
+        { "\\Registry\\User\\",    "HKU\\"  },
+    };
+    char ascii[480];
+    size_t n = 0;
+    for (; w[n] && n + 1 < sizeof(ascii); n++) ascii[n] = (char)w[n];
+    ascii[n] = 0;
+    const char* tail = NULL;
+    const char* mapped = NULL;
+    for (int pi = 0; pi < 2; pi++) {
+        size_t PL = strlen(pfx[pi].nt);
+        if (strncasecmp(ascii, pfx[pi].nt, PL) == 0) {
+            mapped = pfx[pi].eng;
+            tail = ascii + PL;
+            break;
+        }
+    }
+    if (!mapped) return 0xC0000034; /* STATUS_OBJECT_NAME_NOT_FOUND */
+    void* root = (mapped[3] == 'M') ? (void*)0x80000002u /* HKLM */
+                                    : (void*)0x80000003u /* HKU  */;
+    uint16_t path[MW_REG_PATHN];
+    uint32_t kk = 0;
+    for (; *tail && kk + 1 < MW_REG_PATHN; tail++, kk++)
+        path[kk] = (uint16_t)(unsigned char)*tail;
+    path[kk] = 0;
+    MW_TRACE("NtOpenKey('%s') -> reg path layer (root %p)", ascii, root);
+    int32_t err = mw_RegOpenKeyExW(root, (const wchar_t*)path, 0, access, k);
+    if (err == 0) return 0; /* STATUS_SUCCESS */
+    return 0xC0000034;      /* STATUS_OBJECT_NAME_NOT_FOUND */
 }
 __attribute__((ms_abi)) uint32_t mw_NtSetInformationProcess(void* h, uint32_t cls, void* buf, uint32_t len) {
     (void)h; (void)cls; (void)buf; (void)len; return MW_NT_NOT_IMPLEMENTED;
