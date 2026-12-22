@@ -33315,6 +33315,26 @@ static int mw_dlg_from_resource(void* dlg, void* hinst,
     }
     /* STD template: delegate to the proven SW-921 walker (bounds: it walks
      * only what the template declares; sizes validated by callers' probes) */
+    /* M166 (putty 0.85 config box): classic DLGTEMPLATE must size the main
+     * window from the template's own cx,cy exactly like the DLGTEMPLATEEX
+     * branch above. Wine dlls/user32/dialog.c DIALOG_CreateIndirect applies
+     * the same math to BOTH template flavors (client px = cx*xBaseUnit/4 x
+     * cy*yBaseUnit/8, then AdjustWindowRectEx). At the engine's standard
+     * 8pt-dialog base units (GetDialogBaseUnits 0x00100008 = MAKELONG(8,16))
+     * that is MulDiv(cx,8,4)=cx*2, MulDiv(cy,16,8)=cy*2 — the same "DLU x2"
+     * scale SW-1266 uses for the EX branch. putty IDD_MAINBOX (RT_DIALOG
+     * #102, CreateDialogParamA(0x66)) is a classic template with cx=300
+     * cy=252 (putty-common.rc2 "IDD_MAINBOX DIALOG DISCARDABLE 0, 0, 300,
+     * 252"); the old path never read cx/cy (mw_dialog_create_children does
+     * p += 9 and skips the header) so the dialog kept the default 100x100
+     * surface -> 112x136 framed, and putty's ctlposinit (controls.c
+     * cp->width = client*4/dlu4inpix - 2*GAPBETWEEN, panel leftborder=103
+     * DLUs) computed a NEGATIVE panel width from that client. */
+    {
+        int tw = (int)*(const uint16_t*)(p + 14) * 2; /* DLGTEMPLATE cx @ byte 14 */
+        int th = (int)*(const uint16_t*)(p + 16) * 2; /* DLGTEMPLATE cy @ byte 16 */
+        if (tw >= 64 && th >= 64) mw_gui_store_window(tw, th);
+    }
     mw_dialog_create_children(dlg, p);
     return 1;
 }
