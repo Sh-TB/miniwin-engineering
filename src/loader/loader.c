@@ -2572,6 +2572,21 @@ uint64_t g_cap_args = 0;
 uint64_t g_cap_rax = 0;
 uint64_t g_cap_r10 = 0;
 uint64_t g_cap_r11 = 0;
+/* M167 (ZoomIt64): raise-site callee-saved registers, same contract as the
+ * BUG-031 volatile capture above. seh_build_context read RBP from the live
+ * CPU state inside the C dispatcher (-O2 FPO garbage): ZoomIt64's
+ * winrt::hresult_error dispatch captured ctx.rbp=0x0 for an FP frame
+ * (FrameRegister=5), the SET_FPREG re-anchor computed a garbage RSP and the
+ * UWOP_SAVE_NONVOL stack deref SIGSEGV'd mid-walk. Wine builds the dispatch
+ * CONTEXT from the true raise-site register state (dlls/ntdll/unix/
+ * signal_x86_64.c setup_raise_exception: stack->context = *context, the
+ * faulting thread's real registers). */
+uint64_t g_cap_rbx = 0;
+uint64_t g_cap_rbp = 0;
+uint64_t g_cap_r12 = 0;
+uint64_t g_cap_r13 = 0;
+uint64_t g_cap_r14 = 0;
+uint64_t g_cap_r15 = 0;
 EXCEPTION_RECORD g_cap_er;  /* saved EXCEPTION_RECORD for RtlUnwindEx */
 
 /* RtlUnwindEx support — setjmp/longjmp for non-returning unwind.
@@ -3493,12 +3508,17 @@ static void* seh_internal_virtual_unwind(
         slot++;
     }
 
-    /* Apply frame register */
-    if (fp_set) {
-        uint32_t fp_off = reg_to_ctx_offset(frame_reg);
-        if (fp_off) *(uint64_t*)(ctx + fp_off) = fp_reg_val;
-    }
-
+    /* M167 (ZoomIt64): do NOT write the FP register here. Wine's
+     * RtlVirtualUnwind2 (dlls/ntdll/unwind.c x64 :2150-2153, :2161-2163)
+     * never writes the frame-pointer register during unwind: the FP reg is
+     * restored by its own UWOP_PUSH_NONVOL code (set_int_reg from [Rsp]) and
+     * UWOP_SET_FPREG only re-anchors Rsp. The old unconditional write
+     * replaced the caller's restored RBP with THIS frame's throw-time FP
+     * anchor, so the parent frame's own FP-anchored unwind (SET_FPREG reads
+     * the live FP reg) computed a garbage RSP and its UWOP_SAVE_NONVOL deref
+     * SIGSEGV'd mid-walk (winrt::hresult_error dispatch at ZoomIt64
+     * 0x1704ba). Consumers that need the anchor read the pre-unwind snapshot
+     * (BUG-039/B g_target_frame_ctx) or est_ms, not ctx's FP reg. */
     /* Update RSP in context */
     *(uint64_t*)(ctx + CTX_Rsp) = new_rsp;
 
@@ -3556,14 +3576,17 @@ static void seh_build_context(uint8_t* ctx, uint64_t rip, uint64_t rsp) {
     r9  = g_cap_args;               /* ms_abi arg4 at raise: args ptr */
     r10 = g_cap_r10;
     r11 = g_cap_r11;
-    __asm__ volatile ("" : "=b"(rbx));
-    __asm__ volatile ("movq %%rbp, %0" : "=r"(rbp));
+    /* M167: callee-saved regs from the stub's raise-site capture (see the
+     * g_cap_rbp comment above). RSI/RDI stay live-read: the naked stubs
+     * never clobber them and the SysV dispatcher preserves them. */
+    rbx = g_cap_rbx;
+    rbp = g_cap_rbp;
+    r12 = g_cap_r12;
+    r13 = g_cap_r13;
+    r14 = g_cap_r14;
+    r15 = g_cap_r15;
     __asm__ volatile ("" : "=S"(rsi));
     __asm__ volatile ("" : "=D"(rdi));
-    __asm__ volatile ("" : "=r"(r12));
-    __asm__ volatile ("" : "=r"(r13));
-    __asm__ volatile ("" : "=r"(r14));
-    __asm__ volatile ("" : "=r"(r15));
 
     *(uint64_t*)(ctx + CTX_Rax) = rax;
     *(uint64_t*)(ctx + CTX_Rcx) = rcx;
@@ -3938,19 +3961,32 @@ static int seh_dispatch_exception(void) {
                  est_frame - *(uint64_t*)(ctx + CTX_Rsp));
 
         if (!handler) {
-            /* No handler for this frame. Read parent return address
-             * from [establisher_frame] and continue walking. */
-            uint64_t parent_rip = *(uint64_t*)(uintptr_t)est_frame;
+            /* M167 (ZoomIt64): the parent return address is at the POST-UNDO
+             * RSP (the function-entry RSP), not at the FP-anchored
+             * establisher frame. For FrameRegister frames est_frame is the
+             * FP anchor (SW-1151, a frame-local spill slot) - reading
+             * [est_frame] returned a stale heap pointer (0x5c5e2c0) as the
+             * parent RIP, the next lookup rejected it as "outside guest
+             * image", the walk ended and the awaiter's catch (which would
+             * have swallowed the async-task failure) was never reached ->
+             * unhandled -> terminate. Wine dlls/ntdll/unwind.c
+             * RtlVirtualUnwind2 (x64, :2213-2218) pops the return address
+             * from the POST-UNDO RSP after the codes: "context->Rip =
+             * *(ULONG64 *)context->Rsp; context->Rsp += sizeof(ULONG64);".
+             * The walker stored the post-undo RSP into ctx.Rsp (:3503), so
+             * pop from there. Non-FP frames keep identical numbers
+             * (est_frame == ctx.Rsp there). */
+            uint64_t undo_rsp = *(uint64_t*)(ctx + CTX_Rsp);
+            uint64_t parent_rip = *(uint64_t*)(uintptr_t)undo_rsp;
             uint64_t parent_rva = parent_rip - img_base;
             MW_TRACE("[DISPATCH] Frame[%d]: no handler, parent RIP=0x%lx RVA=0x%lx",
                      frame, parent_rip, parent_rva);
-            MW_TRACE("[DISPATCH] Frame[%d]: est=0x%lx CTX.Rsp=0x%lx delta=0x%lx",
-                     frame, est_frame, *(uint64_t*)(ctx + CTX_Rsp),
-                     est_frame - *(uint64_t*)(ctx + CTX_Rsp));
+            MW_TRACE("[DISPATCH] Frame[%d]: est=0x%lx undo_rsp=0x%lx",
+                     frame, est_frame, undo_rsp);
 
             /* Update context for next frame */
             *(uint64_t*)(ctx + CTX_Rip) = parent_rip;
-            *(uint64_t*)(ctx + CTX_Rsp) = est_frame + 8;
+            *(uint64_t*)(ctx + CTX_Rsp) = undo_rsp + 8;
             continue;
         }
 
@@ -4210,6 +4246,21 @@ void mw_RaiseException(uint32_t code, uint32_t flags,
         "movq %rax, g_cap_rax(%rip)\n\t"
         "movq %r10, g_cap_r10(%rip)\n\t"
         "movq %r11, g_cap_r11(%rip)\n\t"
+        /* M167: guest callee-saved regs (pushed at entry; slots are above
+         * the 0x28 scratch area: rbx@+0x50 rbp@+0x48 r12@+0x40 r13@+0x38
+         * r14@+0x30 r15@+0x28). */
+        "movq 0x50(%rsp), %rax\n\t"
+        "movq %rax, g_cap_rbx(%rip)\n\t"
+        "movq 0x48(%rsp), %rax\n\t"
+        "movq %rax, g_cap_rbp(%rip)\n\t"
+        "movq 0x40(%rsp), %rax\n\t"
+        "movq %rax, g_cap_r12(%rip)\n\t"
+        "movq 0x38(%rsp), %rax\n\t"
+        "movq %rax, g_cap_r13(%rip)\n\t"
+        "movq 0x30(%rsp), %rax\n\t"
+        "movq %rax, g_cap_r14(%rip)\n\t"
+        "movq 0x28(%rsp), %rax\n\t"
+        "movq %rax, g_cap_r15(%rip)\n\t"
         /* Save rsp_entry (RSP before our pushes + sub) */
         "leaq 0x58(%rsp), %rax\n\t"  /* 6*8 + 0x28 = 48+40 = 88 = 0x58 */
         "movq %rax, 0x00(%rsp)\n\t"  /* save rsp_entry */
@@ -11258,14 +11309,54 @@ __attribute__((ms_abi)) int mw_GetExitCodeThread(void* h, uint32_t* code) {
 }
 __attribute__((ms_abi)) int mw_TerminateThread(void* h, uint32_t code) { return 0; }
 __attribute__((ms_abi)) uint32_t mw_GetCurrentProcessorNumber(void) { return 0; }
-/* threadpool: honest synchronous fallback is NOT Windows semantics; fail */
+/* threadpool: wine never fails CreateThreadpoolWork outside OOM - ntdll
+ * TpAllocWork (dlls/ntdll/threadpool.c:2650-2676) heap-allocates the
+ * threadpool_object, stores u.work.callback + userdata and returns
+ * STATUS_SUCCESS; callbacks run on pool worker threads (TpPostWork :2856).
+ * M167 (ZoomIt64): the old NULL + SetLastError(8) (ERROR_NOT_ENOUGH_MEMORY)
+ * hit ZoomIt's CreateThreadpoolWork-failure check mid WM_INITDIALOG and it
+ * threw std::runtime_error (0xe06d7363) - the dialog never reached the
+ * message loop and the run parked with 0 frames. v1 token: real heap handle
+ * storing {callback, userdata}; the pool has no worker thread in this
+ * engine, so the callback is never queued/executed and Submit/Close stay
+ * no-ops - WaitForThreadpoolWorkCallbacks observes a completed item. */
 __attribute__((ms_abi)) void* mw_CreateThreadpoolWork(void* cb, void* ctx, void* env) {
-    MW_TRACE("CreateThreadpoolWork() -> NULL");
-    mw_SetLastError(8);
-    return NULL;
+    (void)env;
+    void** w = malloc(2 * sizeof(void*));
+    if (!w) {
+        MW_TRACE("CreateThreadpoolWork() -> NULL (OOM, wine TpAllocWork "
+                 "STATUS_NO_MEMORY path)");
+        mw_SetLastError(8);
+        return NULL;
+    }
+    w[0] = cb;
+    w[1] = ctx;
+    MW_TRACE("CreateThreadpoolWork(cb=%p, ctx=%p) -> %p (v1 token; wine "
+             "ntdll/threadpool.c TpAllocWork:2650)", cb, ctx, (void*)w);
+    return (void*)w;
 }
-__attribute__((ms_abi)) void mw_SubmitThreadpoolWork(void* w) { }
-__attribute__((ms_abi)) void mw_CloseThreadpoolWork(void* w) { }
+__attribute__((ms_abi)) void mw_SubmitThreadpoolWork(void* w) {
+    /* wine TpPostWork (dlls/ntdll/threadpool.c:2856) queues the item and a
+     * pool worker executes it via tp_object_execute (:2282), which calls
+     * u.work.callback(instance, userdata, work) at :2339. The engine has no
+     * pool worker thread, so the callback runs INLINE on the submitting
+     * thread (v1 synchronous completion: the guest's own completion
+     * signaling inside the callback - SRW/CV release - then wakes its
+     * waiter, which is what ZoomIt64's async-task pipeline blocks on). */
+    void** tok = (void**)w;
+    if (!tok) return;
+    static int tpw_busy = 0; /* no nested submit (re-entrancy guard) */
+    if (tpw_busy) { MW_TRACE("SubmitThreadpoolWork(%p) nested -> skipped", w); return; }
+    if (!tok[0]) { MW_TRACE("SubmitThreadpoolWork(%p) -> no callback", w); return; }
+    tpw_busy = 1;
+    MW_TRACE("SubmitThreadpoolWork(%p) -> inline cb=%p ctx=%p (wine "
+             "ntdll/threadpool.c TpPostWork:2856, tp_object_execute:2339)",
+             w, tok[0], tok[1]);
+    ((void (__attribute__((ms_abi)) *)(void*, void*, void*))tok[0])
+        (NULL /* callback_instance */, tok[1] /* userdata */, w);
+    tpw_busy = 0;
+}
+__attribute__((ms_abi)) void mw_CloseThreadpoolWork(void* w) { free((void**)w); }
 __attribute__((ms_abi)) void mw_FreeLibraryWhenCallbackReturns(void* env, void* mod) { }
 __attribute__((ms_abi)) void* mw_RegisterWaitForSingleObject(void** out, void* h, void* cb, void* ctx, uint32_t ms, uint32_t flags) {
     return NULL;
@@ -17990,6 +18081,19 @@ __attribute__((ms_abi)) void mw_cxx_throw_dll(void* object, void* throwinfo) {
         "movq %rax, g_cap_rax(%rip)\n\t"
         "movq %r10, g_cap_r10(%rip)\n\t"
         "movq %r11, g_cap_r11(%rip)\n\t"
+        /* M167: guest callee-saved regs (same slot geometry). */
+        "movq 0x50(%rsp), %rax\n\t"
+        "movq %rax, g_cap_rbx(%rip)\n\t"
+        "movq 0x48(%rsp), %rax\n\t"
+        "movq %rax, g_cap_rbp(%rip)\n\t"
+        "movq 0x40(%rsp), %rax\n\t"
+        "movq %rax, g_cap_r12(%rip)\n\t"
+        "movq 0x38(%rsp), %rax\n\t"
+        "movq %rax, g_cap_r13(%rip)\n\t"
+        "movq 0x30(%rsp), %rax\n\t"
+        "movq %rax, g_cap_r14(%rip)\n\t"
+        "movq 0x28(%rsp), %rax\n\t"
+        "movq %rax, g_cap_r15(%rip)\n\t"
         "leaq 0x58(%rsp), %rax\n\t"
         "movq %rax, 0x00(%rsp)\n\t"          /* rsp_entry */
         "movq (%rax), %rbx\n\t"
@@ -28227,6 +28331,53 @@ static int mw_dialog_run(MwDlgProc proc, intptr_t init_param) {
     g_dialog_live = 1;
     MW_TRACE("Dialog: WM_INITDIALOG proc=%p (live model)", (void*)proc);
     mw_call_cb4(proc, (uintptr_t)hwnd, MWWM_INITDIALOG, 0, init_param);
+    /* M167 (puttygen 0.85): wine dlls/user32/dialog.c DIALOG_DoDialogBox
+     * (778-834) does NOT return after WM_INITDIALOG: unless the dlg proc
+     * already called EndDialog (DF_END, :788) it loops
+     * PeekMessage/GetMessageW (:790-806), re-posts WM_QUIT and breaks on it
+     * (:808-813), and breaks when EndDialog set DF_END (:821) - returning
+     * dlgInfo->idResult (:830). puttygen.c:2610-2613 computes
+     * ret = DialogBoxParam(...) != IDOK then cleanup_exit(ret): the M148
+     * instant return delivered 0 -> exit(1) in ~15 ms, 0 frames. Model the
+     * loop with the engine's own pump in park mode (MW_GUI_EVENTS_PARK =
+     * the booted-machine contract, same slices as the GetMessage park):
+     * run until EndDialog clears g_dialog_live, a real WM_QUIT
+     * (PostQuitMessage), or the pump's event budget exhausts (it fabricates
+     * WM_QUIT then, mirroring :808-812). Headless batch and non-park runs
+     * keep the SWEEP-035 instant-return contract (corpus exit-0). */
+    static signed char dlg_park_enable = -1;
+    if (dlg_park_enable < 0)
+        dlg_park_enable = getenv("MW_GUI_EVENTS_PARK") ? 1 : 0;
+    if (dlg_park_enable && g_dialog_live && !g_quit_flag) {
+        /* wine DIALOG_DoDialogBox :794-799: the first time the queue goes
+         * empty the dialog is shown (NtUserShowWindow SW_SHOWNORMAL) - the
+         * engine-side paint request after it is what arms the pump's
+         * WM_PAINT so the composite reaches the park dump. The live dialog
+         * is the process's visible top-level; if no main window exists yet
+         * (ZoomIt64 builds its UI from DialogBoxParamW + modeless children
+         * and never resizes the frame window), the dialog IS the main
+         * window - g_main_hwnd gates the pump's target and the park dump. */
+        if (!g_main_hwnd) g_main_hwnd = hwnd;
+        mw_ShowWindow(hwnd, 1 /* SW_SHOWNORMAL, wine :797 */);
+        mw_gui_request_paint();
+        uint64_t dmsg[8]; /* 48-byte guest MSG, 8-aligned for fill_msg */
+        while (g_dialog_live && !g_quit_flag) {
+            if (mw_gui_pump_getmsg((void*)dmsg, hwnd, "DialogBox-modal")) {
+                uint32_t mid = *(const uint32_t*)((const uint8_t*)dmsg + 8);
+                uintptr_t mwp = *(const uintptr_t*)((const uint8_t*)dmsg + 16);
+                intptr_t mlp = *(const intptr_t*)((const uint8_t*)dmsg + 24);
+                if (mid == 0x0012u /* WM_QUIT: wine :808-813 */) break;
+                /* IsDialogMessage/DispatchMessage equivalent: the live
+                 * dialog proc gets every pumped message (WM_SIZE/WM_PAINT/
+                 * WM_TIMER/WM_COMMAND...), like wine :815-819. */
+                mw_call_cb4(g_dialog_live_proc, (uintptr_t)hwnd,
+                            mid, mwp, mlp);
+            }
+        }
+        MW_TRACE("Dialog: modal loop done live=%d quit=%d result=%d "
+                 "(wine DIALOG_DoDialogBox)", g_dialog_live, g_quit_flag,
+                 g_dialog_result);
+    }
     return g_dialog_result ? g_dialog_result : 0; /* no canned IDOK (M148) */
 }
 __attribute__((ms_abi)) int mw_EndDialog(void* hwnd, intptr_t result) {
