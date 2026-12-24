@@ -5115,6 +5115,40 @@ __attribute__((ms_abi)) void* mw_SetUnhandledExceptionFilter(void* handler) {
 
 __attribute__((ms_abi)) void mw_Sleep(uint32_t ms) {
     MW_TRACE("Sleep(%u)", ms);
+    { /* M168 P8 probe: WinMergeU loops Sleep(0) forever - capture the guest
+         * call site once (first guest VA on the host stack above us) and
+         * unwind the caller chain via .pdata. */
+        static unsigned sl0_n = 0;
+        if (ms == 0 && ++sl0_n == 3000) {
+            uint64_t ib = (uint64_t)(uintptr_t)g_image_base;
+            uint64_t* sp = (uint64_t*)(uintptr_t)__builtin_frame_address(0);
+            uint64_t f_rip = 0, f_rsp = 0;
+            for (int k = 0; k < 128 && !f_rip; k++) {
+                uint64_t v = sp[k];
+                if (g_image_base && v >= ib && v < ib + g_image_size) {
+                    f_rip = v;
+                    f_rsp = (uint64_t)(uintptr_t)(sp + k + 1);
+                }
+            }
+            static uint8_t sctx[0x4D0];
+            for (int fr = 0; fr < 8 && f_rip; fr++) {
+                uint64_t rva_ = (f_rip >= ib && f_rip < ib + g_image_size)
+                                ? f_rip - ib : 0;
+                fprintf(stderr, "  [SLEEP0] f=%d rip=0x%llx (rva=0x%llx) rsp=0x%llx\n",
+                        fr, (unsigned long long)f_rip, (unsigned long long)rva_,
+                        (unsigned long long)f_rsp);
+                void* rf = mw_RtlLookupFunctionEntry(f_rip, NULL, NULL);
+                if (!rf) break;
+                memset(sctx, 0, sizeof sctx);
+                *(uint64_t*)(sctx + CTX_Rip) = f_rip;
+                *(uint64_t*)(sctx + CTX_Rsp) = f_rsp;
+                uint64_t est = 0;
+                mw_RtlVirtualUnwind(0, ib, f_rip, rf, sctx, NULL, &est, NULL);
+                f_rip = *(uint64_t*)(sctx + CTX_Rip);
+                f_rsp = *(uint64_t*)(sctx + CTX_Rsp);
+            }
+        }
+    }
     if (ms > 0) usleep((useconds_t)ms * 1000);
     else sched_yield(); /* SWEEP-036: Sleep(0) = yield the quantum (real
                          * semantics) instead of a pure busy no-op; guests
@@ -9835,13 +9869,40 @@ __attribute__((ms_abi)) uint32_t mw_ExpandEnvironmentStringsW(const wchar_t* src
     int sn = w3_w16_to_utf8z((const uint16_t*)src, s8, sizeof(s8));
     if (sn < 0) return 0;
     s8[sn] = '\0';
+    MW_TRACE("ExpandEnvironmentStringsW(src=\"%s\")", s8);
     size_t o = 0;
     for (char* p = s8; *p && o < sizeof(d8) - 1; ) {
         if (p[0] == '%' && (strchr(p + 1, '%'))) {
             char* e = strchr(p + 1, '%');
             *e = '\0';
-            const char* v = getenv(p + 1);
-            if (!v) v = "";
+            /* M168 (Procmon64): expand against the ENGINE's Windows env model
+             * (mw_env_lookup_a: the same g_win_base_env table that
+             * GetEnvironmentVariableW/A and GetEnvironmentStringsW serve),
+             * NOT the host unix environ. The old getenv() call expanded
+             * %SystemRoot%/%TEMP%/... to EMPTY and %PATH% to the unix host
+             * PATH ("/home/z/.venv/bin:..."), the exact api_trace tail
+             * Procmon64 stalls after. Wine dlls/ntdll/env.c
+             * RtlExpandEnvironmentStrings (env.c:382-440) expands from
+             * ProcessParameters->Environment via ENV_FindVariable
+             * (case-insensitive, env.c:361-375); an UNDEFINED variable is
+             * copied as the literal "%NAME%" text ("Copy original name
+             * instead", env.c:409-414) - never an empty string. Wine seeds
+             * SystemDrive=C:/SystemRoot=C:\windows for every process
+             * (dlls/ntdll/unix/env.c add_dynamic_environment :1061-1062);
+             * the engine base table already carries the full standard set. */
+            const char* v = mw_env_lookup_a(p + 1);
+            if (!v) {
+                /* undefined: keep the literal "%NAME%" (wine env.c:409-414).
+                 * NOTE: s8[e] was NUL'd above for the name lookup, so copy
+                 * only [p, e) and append the closing '%' explicitly. */
+                size_t vl = (size_t)(e - p); /* "%NAME" without closing '%' */
+                if (vl > sizeof(d8) - 2 - o) vl = sizeof(d8) - 2 - o;
+                memcpy(d8 + o, p, vl);
+                d8[o + vl] = '%';
+                o += vl + 1;
+                p = e + 1;
+                continue;
+            }
             o += (size_t)snprintf(d8 + o, sizeof(d8) - o, "%s", v);
             p = e + 1;
         } else {
@@ -16048,8 +16109,24 @@ __attribute__((ms_abi)) int mw_GetUserNameW(wchar_t* out, uint32_t* cap) {
     return 1;
 }
 __attribute__((ms_abi)) int mw_GetComputerNameW(wchar_t* out, uint32_t* cap) {
+    /* M168 (Procmon64): GetComputerNameW answers
+     * GetComputerNameExW(ComputerNameNetBIOS) (wine dlls/kernel32/
+     * computername.c:41-48) and the machine name is seeded by wineboot from
+     * the hostname CUT AT THE FIRST DOT (programs/wineboot/wineboot.c
+     * create_computer_name_keys:847-866: "dot = strchr(name, '.'); if (dot)
+     * *dot++ = 0; SetComputerNameExA(ComputerNamePhysicalDnsHostname, name)").
+     * NetBIOS names are bounded by MAX_COMPUTERNAME_LENGTH = 15 (the
+     * nameW[MAX_COMPUTERNAME_LENGTH + 1] buffers across kernel32/
+     * computername.c:53,93). The engine returned the RAW host gethostname()
+     * - in this sandbox 32 chars - so Procmon64's log-header init
+     * wcsncpy_s(name16w, 16, computerName) found no NUL inside 16 chars ->
+     * ERANGE -> UCRT _invalid_parameter -> __fastfail(5) at guest RVA
+     * 0xd5cc8 before any window. Dot-cut, then clamp to 15. */
     char h[256] = "minwin-host";
     if (gethostname(h, sizeof(h) - 1) != 0) snprintf(h, sizeof(h), "%s", "minwin-host");
+    char* hdot = strchr(h, '.');
+    if (hdot) *hdot = '\0';
+    if (strlen(h) > 15) h[15] = '\0';
     if (!out || !cap || *cap < (uint32_t)strlen(h) + 1) { if (cap) *cap = (uint32_t)strlen(h) + 1; return 0; }
     size_t n = utf8_to_utf16(h, out, *cap - 1);
     ((uint16_t*)out)[n] = 0;
@@ -18810,7 +18887,27 @@ __attribute__((ms_abi)) void* mw_CreateFileMappingW(void* hfile, void* sa, uint3
     /* SW-1530: the section owns a dup() of the fd — the guest may legally
      * CloseHandle(file) right after this call and still map the view. */
     int sfd = -1;
-    if (hfile) { int f0 = w3fd_from_handle(hfile); if (f0 >= 0) sfd = dup(f0); }
+    if (hfile && (uintptr_t)hfile != (uintptr_t)-1) {
+        int f0 = w3fd_from_handle(hfile); if (f0 >= 0) sfd = dup(f0);
+    } else if (size > 0) {
+        /* M168 (Procmon64): PAGEFILE-BACKED SECTION (hFile ==
+         * INVALID_HANDLE_VALUE, explicit size). Wine server/mapping.c
+         * create_mapping anonymous branch (:1194-1208) backs a section with
+         * "no associated file" via create_temp_file (mapping.c:347-353:
+         * memfd_create("wine-mapping") + grow_file/ftruncate to the size),
+         * and NtMapViewOfSection maps that fd MAP_SHARED (dlls/ntdll/unix/
+         * virtual.c virtual_map_section:3343+). The engine stored fd=-1 for
+         * such sections, so every MapViewOfFile on them hit the
+         * "fd < 0 -> SetLastError(6)" refusal - Procmon64's event-store
+         * block manager (guest 0x140075ca2/0x140075cd0, both MapViewOfFile
+         * attempts NULL, then 0x140075d02 VirtualAlloc commit skipped)
+         * showed "Out of memory: Unable to allocate a memory block of size
+         * 134217728" and exited 1 right after its main window painted. */
+        sfd = memfd_create("minwin-section", 0);
+        if (sfd >= 0 && ftruncate(sfd, (off_t)size) != 0) { close(sfd); sfd = -1; }
+        MW_TRACE("CreateFileMappingW[pagefile] size=0x%llx -> fd=%d",
+                 (unsigned long long)size, sfd);
+    }
     /* SW-1531 (SWEEP-109, issue #25 IDM): a Windows section EXTENDS the
      * backing file to the requested size (NTFS grows on demand) — writes
      * through the view past EOF are legal on Windows. Linux mmap does NOT
@@ -20669,6 +20766,45 @@ static int mw_commonctl_msg(int s, uint32_t msg, uintptr_t wp, long long lp, lon
             }
             return 1;
         }
+        case 0x43Eu: case 0x43Fu: { /* M168 (Procmon64): TB_GETBUTTONINFOA/W.
+             * wine dlls/comctl32/toolbar.c toolbar_proc:6682-6685 ->
+             * TOOLBAR_GetButtonInfoT (3426-3481): lpTbInfo==NULL -> -1;
+             * cbSize != sizeof(TBBUTTONINFOW)=48(x64) -> -1 (3437-3441);
+             * TOOLBAR_GetButtonIndex (1952-1971) with TBIF_BYINDEX treats
+             * Id as a plain index and returns -1 once it leaves the button
+             * store ("if (idCommand >= infoPtr->nNumButtons) return -1");
+             * nIndex==-1 -> TB_GETBUTTONINFO answers -1 (3445-3447).
+             * Without this case the message fell through mw_commonctl_msg
+             * to the SendMessageW 0 default, and Procmon64's enumeration
+             * loop (guest 0x14006c338: SendMessageW(hTb, 0x43F, i++, &tbbi)
+             * until -1, building its toolbar command map) spun at 100% CPU
+             * through 500K+ iterations, 0 frames, park timeout. */
+            *out = -1;
+            if (!lp) return 1;
+            uint8_t bi8[8];
+            if (!mw_probe_copy((void*)(uintptr_t)lp, 8, bi8)) return 1;
+            uint32_t cbsize, mask;
+            memcpy(&cbsize, bi8, 4);
+            memcpy(&mask, bi8 + 4, 4);
+            if (cbsize != 48) return 1; /* sizeof(TBBUTTONINFOW) x64 */
+            int idx = (int)wp;
+            if (!(mask & 0x80000000u /* TBIF_BYINDEX */)) {
+                /* wine TOOLBAR_GetButtonIndex 1964-1969: idCommand search */
+                int i;
+                for (i = 0; i < c->tb_nbtn && (uint32_t)c->tb_cmd[i] != (uint32_t)(uintptr_t)wp; i++) {}
+                idx = (i < c->tb_nbtn) ? i : -1;
+            }
+            if (idx < 0 || idx >= c->tb_nbtn) return 1;
+            uint8_t* o8 = (uint8_t*)(uintptr_t)lp;
+            if (mask & 0x20u /* TBIF_COMMAND */) memcpy(o8 + 8, &c->tb_cmd[idx], 4);
+            if (mask & 0x02u /* TBIF_IMAGE */) memcpy(o8 + 12, &c->tb_bmp[idx], 4);
+            if (mask & 0x04u /* TBIF_STATE */) o8[16] = 0x04; /* TBSTATE_ENABLED */
+            if (mask & 0x10u /* TBIF_STYLE */) o8[17] = c->tb_style[idx];
+            /* TBIF_LPARAM (0x08): the engine keeps no per-button dwData;
+             * wine copies btnPtr->dwData - we answer 0 (unset). */
+            *out = idx;
+            return 1;
+        }
         }
     }
     if (mw_child_cls_is(s, "COMBOBOX")) {
@@ -21471,6 +21607,9 @@ static MW_WNDPROC mw_window_proc(void* hwnd); /* SW-1513: per-window routing */
  * every dialog/control program at its first SendMessage). */
 __attribute__((ms_abi)) long long mw_SendMessageW(void* h, uint32_t msg, uintptr_t wp, long long lp) {
     int s = mw_child_slot(h);
+    if (msg == 0x43Eu || msg == 0x43Fu) /* M168 probe: TB_GETBUTTONINFOA/W */
+        MW_TRACE("[PROBE-43F] h=%p slot=%d wp=0x%llx lp=0x%llx", h, s,
+                 (unsigned long long)wp, (unsigned long long)lp);
     if (msg == 0x80u /* WM_SETICON */) {
         /* SW-1542: wParam 1 = ICON_BIG, 0 = ICON_SMALL; lParam = HICON.
          * Wine: user32/message.c WM_SETICON -> NtUserSetIcon. */
@@ -24780,6 +24919,40 @@ __attribute__((ms_abi)) int mw_MessageBoxW(void* hwnd, const uint16_t* text,
     if (text) w3_w16_to_utf8z(text, t8, sizeof(t8)); else t8[0] = 0;
     if (caption) w3_w16_to_utf8z(caption, c8, sizeof(c8)); else c8[0] = 0;
     fprintf(stderr, "[MessageBoxW] %s: %s\n", c8, t8);
+    { /* M168 P7 probe: walk the guest frames at the message box - shows the
+       * exact chain that decided the failure (e.g. Procmon64 OOM). Find the
+       * guest return-address slot on the host stack (first value inside the
+       * guest image above the current rsp), use slot+8 as the caller RSP. */
+        uint8_t mctx[0x4D0];
+        uint64_t* sp = (uint64_t*)(uintptr_t)__builtin_frame_address(0);
+        uint64_t ib0 = (uint64_t)(uintptr_t)g_image_base;
+        uint64_t f_rip = 0, f_rsp = 0;
+        for (int k = 0; k < 64; k++) {
+            uint64_t v = sp[k];
+            if (g_image_base && v >= ib0 && v < ib0 + g_image_size) {
+                f_rip = v;
+                f_rsp = (uint64_t)(uintptr_t)(sp + k + 1);
+                break;
+            }
+        }
+        for (int fr = 0; fr < 12 && f_rip; fr++) {
+            uint64_t ib = (uint64_t)(uintptr_t)g_image_base;
+            uint64_t rva_ = (g_image_base && f_rip >= ib &&
+                             f_rip < ib + g_image_size) ? f_rip - ib : 0;
+            fprintf(stderr, "  [MBWALK] f=%d rip=0x%llx (rva=0x%llx) rsp=0x%llx\n",
+                    fr, (unsigned long long)f_rip, (unsigned long long)rva_,
+                    (unsigned long long)f_rsp);
+            void* rf = mw_RtlLookupFunctionEntry(f_rip, NULL, NULL);
+            if (!rf) break;
+            memset(mctx, 0, sizeof mctx);
+            *(uint64_t*)(mctx + CTX_Rip) = f_rip;
+            *(uint64_t*)(mctx + CTX_Rsp) = f_rsp;
+            uint64_t est = 0;
+            mw_RtlVirtualUnwind(0, ib, f_rip, rf, mctx, NULL, &est, NULL);
+            f_rip = *(uint64_t*)(mctx + CTX_Rip);
+            f_rsp = *(uint64_t*)(mctx + CTX_Rsp);
+        }
+    }
     MW_TRACE("MessageBoxW(type=0x%x) caption='%s'", type, c8);
     mw_dialog_write_bmp(c8, t8, type);
     return 1; /* IDOK */
@@ -24994,6 +25167,7 @@ static const char* mw_wm_name(uint32_t m) {
     case 0x416u: return "TB_DELETEBUTTON";
     case 0x417u: return "TB_GETBUTTON";
     case 0x418u: return "TB_BUTTONCOUNT";
+    case 0x43Eu: case 0x43Fu: return "TB_GETBUTTONINFOA/W";
     case 0x419u: return "TB_COMMANDTOINDEX";
     case 0x41Bu: return "TB_CUSTOMIZE";
     case 0x41Cu: return "TB_GETBUTTONTEXT?"; /* 0x41B/0x41C pairs vary; raw id below */
@@ -26076,6 +26250,33 @@ static int mw_gui_pump_getmsg(void* msg, void* hwnd, const char* api) {
         g_quit_flag = 1;
         mw_gui_fill_msg(msg, hwnd, 0x0012u, 0, 0);
         return 0;
+    }
+    /* M168 (WinMergeU): the SW-1205 thread-queue drain above only runs in
+     * the HEADLESS branch (mw_gui_events_enabled()==0). With
+     * MW_GUI_EVENTS_PARK=1 a worker thread parked here never polled its own
+     * TQ, so a PostThreadMessageW(task) posted to it was accepted but never
+     * delivered: WinMergeU's async registry-op task struct keeps its
+     * reference until the worker releases it after msg 0x400, the
+     * producer-side refcount at [obj+0x64] never drains, and the main
+     * thread spun "lock cmpxchg ... 0x64(%rbx); jne; Sleep(0)" forever
+     * (guest 0x140287c74, profiled: 6251x sched_yield, 0 further APIs).
+     * Wine dlls/win32u/message.c message_queue: GetMessageW returns BOTH
+     * window messages and THREAD messages (hwnd == NULL for the latter)
+     * from the calling thread's queue - the drain must happen on every
+     * parked pump, not only headless ones. */
+    if (t_cur_thread != NULL && !g_quit_flag) {
+        uint32_t tmsg; uintptr_t twp; intptr_t tlp;
+        if (mw_tq_poll(mw_current_win_tid(), &tmsg, &twp, &tlp)) {
+            if (tmsg == 0x0012u /* WM_QUIT */) {
+                g_quit_flag = 1; g_quit_code = (int)twp;
+                MW_TRACE("%s() -> 0 (WM_QUIT via PostThreadMessage, park pump)", api);
+                mw_gui_fill_msg(msg, NULL, 0x0012u, twp, 0);
+                return 0;
+            }
+            MW_TRACE("%s() -> posted thread msg 0x%04x (park pump, M168)", api, tmsg);
+            mw_gui_fill_msg(msg, NULL, tmsg, twp, tlp);
+            return 1;
+        }
     }
     if (mw_gui_next_event(msg, hwnd, 1, api)) return 1;
     /* Wagon 21 (2026-10-31): optional REAL Win32 blocking semantics.
@@ -51235,6 +51436,14 @@ static void mw_diag_atexit_finalize(void) {
 /* SW-1609: battery-timeout finalize (SIGTERM from the runner) */
 static void mw_diag_sigterm_handler(int sig) {
     mw_diag_finalize("terminated", sig, 0);
+    /* M168 investigation aid: parked spins never reach a clean shutdown, so
+     * the MINWIN_PROFILE=1 guest RIP histogram was lost on timeout(1) runs.
+     * mw_prof_dump() is idempotent (g_prof_dumped guard) - flushing it here
+     * as well only adds the profile.json for terminated runs. */
+    fprintf(stderr, "[PROF-TERM] armed=%d head=%llu path='%s' dumped=%d\n",
+            g_prof_armed, (unsigned long long)g_prof_head,
+            g_prof_out_path, g_prof_dumped);
+    mw_prof_dump();
     _exit(143);
 }
 /* early-path miss recorders (declared before load_pe for the API handlers) */
@@ -52337,6 +52546,73 @@ static void crash_handler(int sig, siginfo_t* info, void* ctx) {
                     (unsigned long long)rcx, (unsigned long long)ra,
                     (unsigned long long)ffail_rva, (unsigned long long)ra0,
                     (unsigned long long)rsp);
+            if (dg.last_api) /* M168 probe: which API ran last before the abort */
+                fprintf(stderr, "[FASTFAIL] last_api=%s!%s last_rc=%u calls=%llu\n",
+                        dg.last_api->dll, dg.last_api->name,
+                        dg.last_api->last_rc, (unsigned long long)dg.last_api->calls);
+            { /* M168 probe: exact guest frame walk via .pdata unwind */
+                static uint8_t fctx[0x4D0];
+                uint64_t f_rip = rip, f_rsp = rsp;
+                for (int fr = 0; fr < 10 && f_rip; fr++) {
+                    uint64_t ib = (uint64_t)(uintptr_t)g_image_base;
+                    uint64_t rva_ = (g_image_base && f_rip >= ib &&
+                                     f_rip < ib + g_image_size)
+                                    ? f_rip - ib : 0;
+                    fprintf(stderr, "  [FFWALK] f=%d rip=0x%llx (rva=0x%llx) rsp=0x%llx\n",
+                            fr, (unsigned long long)f_rip, (unsigned long long)rva_,
+                            (unsigned long long)f_rsp);
+                    void* rf = mw_RtlLookupFunctionEntry(f_rip, NULL, NULL);
+                    if (!rf) {
+                        if (rva_) break; /* guest frame without unwind info: stop */
+                        uint64_t ra_ = *(uint64_t*)(uintptr_t)f_rsp;
+                        f_rsp += 8;
+                        f_rip = ra_;
+                        continue;
+                    }
+                    memset(fctx, 0, sizeof fctx);
+                    *(uint64_t*)(fctx + CTX_Rip) = f_rip;
+                    *(uint64_t*)(fctx + CTX_Rsp) = f_rsp;
+                    uint64_t est = 0;
+                    mw_RtlVirtualUnwind(0, ib, f_rip, rf, fctx, NULL, &est, NULL);
+                    f_rip = *(uint64_t*)(fctx + CTX_Rip);
+                    f_rsp = *(uint64_t*)(fctx + CTX_Rsp);
+                    /* M168 P6 probe: at the PML-init caller frame (rva
+                     * 0x2d3d9), recover its saved r15 (push r15 at prologue,
+                     * slot S-0x40 where S = this frame's rsp) and dump the
+                     * string objects at r15+0xe8 / r15+0xf0 (obj ptr, then
+                     * buffer ptr at obj+8) that feed the failing wcsncpy_s. */
+                    if (rva_ == 0x2d3d9 && f_rsp > 0x1000) {
+                        uint64_t fr[16];
+                        mw_probe_copy((void*)(uintptr_t)(f_rsp - 0x48), 128, fr);
+                        for (int fo = 0; fo < 16; fo++)
+                            fprintf(stderr, "  [FFOBJ] rsp%+03d = 0x%llx\n",
+                                    -0x48 + fo * 8, (unsigned long long)fr[fo]);
+                        for (int cand = 0; cand < 16; cand++) {
+                            uint64_t r15v = fr[cand];
+                            if (r15v < 0x10000 || r15v > 0x7fffffffffffULL) continue;
+                            uint64_t objs[4];
+                            if (!mw_probe_copy((void*)(uintptr_t)(r15v + 0xe0), 32, objs))
+                                continue;
+                            for (int oi = 0; oi < 4; oi++) {
+                                uint64_t objp = objs[oi];
+                                if (objp < 0x10000 || objp > 0x7fffffffffffULL) continue;
+                                uint64_t bufp = 0;
+                                if (!mw_probe_copy((void*)(uintptr_t)(objp + 8), 8, &bufp))
+                                    continue;
+                                if (bufp < 0x10000 || bufp > 0x7fffffffffffULL) continue;
+                                uint16_t tmp[40];
+                                if (!mw_probe_copy((void*)(uintptr_t)bufp, 80, tmp))
+                                    continue;
+                                fputs("  [FFOBJ] str=", stderr);
+                                for (int ci = 0; ci < 40 && tmp[ci]; ci++)
+                                    fputc(tmp[ci] < 128 ? tmp[ci] : '?', stderr);
+                                fprintf(stderr, " (r15cand=%d r15=0x%llx off=0x%x\n",
+                                        cand, (unsigned long long)r15v, 0xe0 + oi * 8);
+                            }
+                        }
+                    }
+                }
+            }
             /* SW-1151 decode: stack window around the int — locate the real
              * return chain (gs report frame layout varies by build). */
             /* SW-1297 (SWEEP-066-x64): 16->128 slots (UCRT _invalid_parameter
